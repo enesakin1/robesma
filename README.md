@@ -171,10 +171,13 @@ docker run --rm -p 8080:8080 `
   -v robesma_data:/data robesma
 ```
 
-### Google Cloud e2-micro (ücretsiz, önerilen barındırma)
+### Google Cloud e2-micro (~$3,65/ay, önerilen barındırma)
 
-- **e2-micro** (1 GB RAM) + **30 GB disk** ücretsiz katmanda süresiz çalışır
+- **e2-micro** (1 GB RAM) + **30 GB disk** ücretsiz katmanda çalışır
   (`us-west1`, `us-central1`, `us-east1`). Evde bilgisayar gerekmez.
+- **Dış IPv4 ücretsiz değildir:** VM'e bağlı IP **$0.005/saat ≈ $3,65/ay**
+  (ücretsiz kota yalnızca 1 saat/ay). Yani toplam maliyet ~$3,65/ay; gerçekten
+  $0 isteyenler için Oracle Always Free alternatifi kılavuzda.
 - Hazır kit: [`deploy/KURULUM.md`](deploy/KURULUM.md) — VM oluşturma, DuckDNS,
   tek komut kurulum (`deploy/setup.sh`), yedek ve sorun giderme.
 - **Kalıcı disk zorunlu**: SQLite veritabanı ve şifreli Roborock oturumu Docker
@@ -191,8 +194,9 @@ docker run --rm -p 8080:8080 `
 
 | Kalem | Gereksinim | Yaklaşık maliyet |
 |-------|-----------|------------------|
-| Küçük bulut makinesi | Sürekli açık, düşük trafik | **$0** (e2-micro ücretsiz) – $7/ay |
+| Küçük bulut makinesi | Sürekli açık, düşük trafik | **$0** (e2-micro ücretsiz katman) |
 | Kalıcı disk | 30 GB'a kadar | **$0** (ücretsiz katman) |
+| Dış IPv4 (HTTPS için zorunlu) | 1 adet | **~$3,65/ay** (GCP'de ücretli; Oracle'da $0) |
 | Ev içi ek bilgisayar | **Gerekmez** | — |
 
 ### Resmî olmayan protokolün riskleri

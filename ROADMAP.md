@@ -299,7 +299,7 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 |------|------|---------|
 | Roborock protokolü değişir | Kontrol bozulur | python-roborock sürümü sabitlenir; hata mesajı ve sürüm notu; hızlı güncelleme |
 | Hesap/oturum güvenliği | Hesap riski | Parola saklanmaz; şifreli oturum; HTTPS; jetonla erişim; hız sınırı |
-| Bulut barındırma maliyeti | Aylık gider | e2-micro ücretsiz katman ($0); alternatif ~$2–7/ay; README'de maliyet ve bütçe uyarısı |
+| Bulut barındırma maliyeti | Aylık gider | e2-micro VM+disk $0, dış IP ~$3,65/ay; Oracle'da $0; bütçe uyarısı kılavuzda |
 | Harita/oda kimliği yok | Seçmeli temizlik yok | "Oda listesi alınamadı" + tam ev alternatifi; yeniden keşif |
 | Durum gecikmesi | Yanlış "başladı" | `accepted` / `verified` ayrımı, kısa yeniden deneme |
 | Yanlış oda eşleşmesi | Yanlış oda temizliği | Belirsizlikte tahmin yok; seçim diyaloğu |

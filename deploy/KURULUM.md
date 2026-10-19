@@ -1,13 +1,15 @@
-# Robesma - Ücretsiz sunucuya kurulum (Google Cloud e2-micro)
+# Robesma - Sunucuya kurulum (Google Cloud e2-micro)
 
-Bu kılavuz, arka ucu **her zaman açık, ücretsiz** bir Google Cloud sanal
-makinesine kurar. Evde bilgisayar açık olmasına gerek kalmaz; telefon uygulaması
-sunucuya HTTPS ile bağlanır.
+Bu kılavuz, arka ucu **her zaman açık** bir Google Cloud sanal makinesine kurar.
+Evde bilgisayar açık olmasına gerek kalmaz; telefon uygulaması sunucuya HTTPS ile
+bağlanır.
 
 - Süre: ~20 dakika (çoğu bekleme)
-- Ücret: **$0** (e2-micro ücretsiz katman + 30 GB disk + bağlı statik IP)
-- Gereken: Google hesabı, doğrulama için kart (ücretsiz katmanda ücret çıkmaz),
-  ücretsiz [DuckDNS](https://www.duckdns.org) hesabı
+- Ücret: **~$3,65/ay** — VM (e2-micro) ve 30 GB disk ücretsiz katmanda, ancak
+  **dış IPv4 adresi ücretsiz değil** ($0.005/saat). Ayrıntı ve **$0 alternatifleri**:
+  bölüm 10.
+- Gereken: Google hesabı, doğrulama için kart, ücretsiz
+  [DuckDNS](https://www.duckdns.org) hesabı
 
 > Teknik özet: `backend` konteyneri (FastAPI + python-roborock) dışarıya port
 > açmaz; yalnızca `caddy` konteyneri 80/443'ü dinler ve Let's Encrypt
@@ -52,10 +54,10 @@ Betik gerisini yapar. Aşağısı, hiç yapmadıysanız adım adım anlatımdır
 > gerek yok; düz Ubuntu 24.04 LTS en az sürtünmeli seçenektir. Docker imajı
 > `python:3.12-slim` üzerine kurulu olduğundan x86/64 ile birebir uyumludur.
 
-**Statik IP (önemli):** *Advanced options* → *Networking* → *Network interfaces*
-→ *External IPv4 address* → **Create IP address** → rezerve edin. Böylece VM'i
-durdurup başlattığınızda IP değişmez. (Çalışan VM'e bağlı statik IP ücretsizdir;
-yalnızca IP'yi rezerve edip VM'i silerseniz ücret alınır.)
+**Statik IP:** Rezerve edin ki adres sabit kalsın (DuckDNS güncellemesini
+beklemeniz gerekmez). Ücreti: VM'e bağlı olduğu sürece **$0.005/saat (~$3,65/ay)**;
+rezerve edip **hiçbir VM'e bağlamazsanız** $0.01/saat (~$7,30/ay) olur. VM'i
+silerken IP'yi de serbest bırakın (*VPC network → IP addresses → Release*).
 
 İlk kullanımda **Compute Engine API**'yi etkinleştirmeniz istenebilir → *Enable*.
 
@@ -266,12 +268,28 @@ sudo docker compose restart backend
 |-------|-----------------|-----|
 | e2-micro VM | 1 adet / ay | `us-west1`, `us-central1`, `us-east1` |
 | Disk | 30 GB standart | Daha büyük seçmeyin |
-| Statik IP | Çalışan VM'e bağlıyken ücretsiz | VM silinirse IP'yi de silin |
+| **Dış IPv4 (statik)** | **❌ Yalnızca 1 saat/ay** | VM'e bağlıyken **$0.005/saat ≈ $3,65/ay**; bağlı değilken $0.01/saat ≈ $7,30/ay |
 | Çıkış trafiği | Ayda ~1 GB (Kuzey Amerika) | Uygulama açıkken 20 sn'de bir durum sorgusu; normal kullanımda sınırın altında kalır |
 
+**Toplam: ~$3,65–4/ay.** Ücretsiz katman VM'i ve diski karşılar; **dış IP'yi
+karşılamaz** (Google 2024'ten beri kullanımdaki dış IPv4'ü de ücretlendiriyor).
+
+### Gerçekten $0 isteyenler için alternatifler
+
+| Seçenek | Aylık | Artı / eksi |
+|---------|-------|-------------|
+| **Oracle Cloud Always Free** | **$0** | Genel IP **dahil** (Always Free'de ücretsiz), 10 TB/ay çıkış. Eksi: AMD micro 1/8 OCPU + 1 GB RAM; Arm kotası sık dolu; Oracle boşta duran Always Free makinesini geri alabiliyor |
+| Fly.io | ~$2–2,5 | Kurulum en kolay, sunucu bakımı yok; ücretsiz değil |
+| Evdeki bilgisayar | $0 | Bilgisayar açık olmalı; uzaktan erişim yok |
+
+> Oracle'a geçmek isterseniz `deploy/` kiti (Docker + Caddy + DuckDNS) aynen
+> çalışır; yalnızca VM oluşturma ve güvenlik duvarı adımları değişir (Oracle
+> Ubuntu imajlarında `iptables` kuralları 80/443'ü ayrıca kapatır).
+
 **Bütçe uyarısı kurun** (tek seferlik, 1 dakika): *Billing → Budgets & alerts →
-Create budget* → Amount: `$1` → %50/%90/%100 uyarıları. Ücretsiz katımda
-kalırsanız hiçbir ücret çıkmaz; bu uyarı sürprizleri önler.
+Create budget* → Amount: `$5` → %50/%90/%100 uyarıları. Beklenen fatura ~$3,65/ay
+(dış IP); bu uyarı sürprizleri önler. VM'i silerseniz **IP'yi de bırakın**, yoksa
+boşta duran IP için ~$7,30/ay yazılır.
 
 > Kotlar ve ücretsiz katman koşulları Google tarafından değiştirilebilir.
 > Kurulumdan sonra **Billing → Reports** ekranından birkaç gün kontrol edin.
