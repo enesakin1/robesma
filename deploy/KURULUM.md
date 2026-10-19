@@ -41,8 +41,16 @@ Betik gerisini yapar. Aşağısı, hiç yapmadıysanız adım adım anlatımdır
 | Name | `robesma` |
 | Region / Zone | `us-central1` / `us-central1-a` (ücretsiz katman bölgeleri: `us-west1`, `us-central1`, `us-east1`) |
 | Machine type | **e2-micro** (2 vCPU paylaşımlı, **1 GB RAM**) |
-| Boot disk | **Ubuntu 24.04 LTS**, type **Standard persistent disk**, size **30 GB** |
+| Boot disk → OS | **Ubuntu** → **Ubuntu 24.04 LTS** (Pro veya Minimal değil) |
+| Boot disk → Architecture | **x86/64** (AMD64) |
+| Boot disk → Type / Size | **Standard persistent disk** / **30 GB** |
 | Firewall | ☑ **Allow HTTP traffic** ☑ **Allow HTTPS traffic** |
+
+> **İşletim sistemi / mimari:** Ubuntu 24.04 LTS + **x86/64**. `e2-micro` yalnızca
+> x86 (AMD64) mimarisinde bulunur; ekranda Arm seçeneği çıkarsa **seçmeyin**
+> (ücretsiz katman kapsamında değildir). Ubuntu **Pro** veya **Minimal** imajına
+> gerek yok; düz Ubuntu 24.04 LTS en az sürtünmeli seçenektir. Docker imajı
+> `python:3.12-slim` üzerine kurulu olduğundan x86/64 ile birebir uyumludur.
 
 **Statik IP (önemli):** *Advanced options* → *Networking* → *Network interfaces*
 → *External IPv4 address* → **Create IP address** → rezerve edin. Böylece VM'i
