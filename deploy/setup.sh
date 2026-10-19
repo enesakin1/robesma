@@ -187,14 +187,28 @@ else
 fi
 
 # ------------------------------------------------------------------- 5. ufw ---
-if command -v ufw >/dev/null 2>&1; then
-	log "5/7  Guvenlik duvari: yalnizca 22, 80, 443"
+if command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -q -- '-j REJECT'; then
+	log "5/7  Oracle iptables kurallari: 22/80/443 aciliyor"
+	for port in 22 80 443; do
+		iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null ||
+			iptables -I INPUT 1 -p tcp --dport "$port" -j ACCEPT
+	done
+	if command -v netfilter-persistent >/dev/null 2>&1; then
+		netfilter-persistent save >/dev/null
+	elif [[ -d /etc/iptables ]]; then
+		iptables-save >/etc/iptables/rules.v4
+	else
+		warn "iptables kurallari kalici kaydedilemedi; yeniden baslatmada 80/443 kapanabilir."
+	fi
+	# Oracle'da ufw'yi etkinlestirmiyoruz: imajin kendi iptables kurallariyla catisir.
+elif command -v ufw >/dev/null 2>&1; then
+	log "5/7  Guvenlik duvari (ufw): yalnizca 22, 80, 443"
 	ufw allow 22/tcp >/dev/null
 	ufw allow 80/tcp >/dev/null
 	ufw allow 443/tcp >/dev/null
 	ufw --force enable >/dev/null
 else
-	warn "ufw kurulu degil; GCP guvenlik duvarinda 22/80/443 acik olmali."
+	warn "Ne iptables kurali ne ufw bulundu; bulut saglayicisinin guvenlik duvarinda 22/80/443 acik olmali."
 fi
 
 # ---------------------------------------------------------------- 6. build ---
@@ -221,8 +235,8 @@ if [[ $ready -eq 1 ]]; then
 else
 	echo " Servisler calisiyor ama HTTPS henuz dogrulanamadi."
 	echo " Cozum icin:  cd $DEPLOY_DIR && sudo docker compose logs --tail=40 caddy"
-	echo " En sik neden: GCP guvenlik duvarinda tcp:80 ve tcp:443 kapali"
-	echo "               veya alan adi bu makinenin IP'sine bakmiyor."
+	echo " En sik neden: bulut guvenlik duvarinda (GCP firewall / Oracle Security List)"
+	echo "               tcp:80 ve tcp:443 kapali veya alan adi bu makinenin IP'sine bakmiyor."
 fi
 echo "=============================================================="
 echo " Sunucu adresi  : https://${DOMAIN}"

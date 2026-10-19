@@ -277,8 +277,11 @@ doğrulandı**. Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 
 ### Aşama 8 — Ücretsiz barındırma kiti ✅
-- [x] Google Cloud **e2-micro** (ücretsiz katman) için `deploy/` kiti:
-      Docker Compose (backend + Caddy), kalıcı volume, tek worker.
+- [x] **Oracle Cloud Always Free** (önerilen, $0) ve **Google Cloud e2-micro**
+      (alternatif, ~$3,65/ay) için `deploy/` kiti: Docker Compose (backend +
+      Caddy), kalıcı volume, tek worker.
+- [x] Oracle'ın Ubuntu imajlarındaki `iptables` kısıtı otomatik açılır; diğer
+      sunucularda `ufw` kullanılır.
 - [x] HTTPS: DuckDNS alt alan adı + Caddy otomatik Let's Encrypt; HSTS uygulama
       ara katmanında.
 - [x] `setup.sh` (Docker, 1 GB swap, ufw 22/80/443, gizli değer üretimi, DuckDNS
@@ -299,7 +302,7 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 |------|------|---------|
 | Roborock protokolü değişir | Kontrol bozulur | python-roborock sürümü sabitlenir; hata mesajı ve sürüm notu; hızlı güncelleme |
 | Hesap/oturum güvenliği | Hesap riski | Parola saklanmaz; şifreli oturum; HTTPS; jetonla erişim; hız sınırı |
-| Bulut barındırma maliyeti | Aylık gider | e2-micro VM+disk $0, dış IP ~$3,65/ay; Oracle'da $0; bütçe uyarısı kılavuzda |
+| Bulut barındırma maliyeti | Aylık gider | Oracle Always Free $0 (IP dahil); GCP'de dış IP ~$3,65/ay; bütçe uyarısı kılavuzda |
 | Harita/oda kimliği yok | Seçmeli temizlik yok | "Oda listesi alınamadı" + tam ev alternatifi; yeniden keşif |
 | Durum gecikmesi | Yanlış "başladı" | `accepted` / `verified` ayrımı, kısa yeniden deneme |
 | Yanlış oda eşleşmesi | Yanlış oda temizliği | Belirsizlikte tahmin yok; seçim diyaloğu |
@@ -319,7 +322,7 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 | 5 — Ses/parser | ✅ Tamam | 2026-10-19 | tr-TR SpeechRecognizer + TTS + deterministik parser; 36 Kotlin testi |
 | 6 — Entegrasyon/docs | ✅ Tamam | 2026-10-19 | Uçtan uca akış, hata durumları, Türkçe README |
 | 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
-| 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-19 | GCP e2-micro + Docker + Caddy kiti; gerçek VM'de çalıştırılmadı |
+| 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-19 | Oracle Always Free ($0) + GCP alternatifi; Docker + Caddy; gerçek VM'de çalıştırılmadı |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
@@ -348,3 +351,4 @@ gönderilmedi). Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 | 2026-10-19 | 7 | **Canlı doğrulama (okuma):** gerçek hesapla pair → status (`Şarj oluyor`, pil 100) → rooms (segment 16–20); geçici test kurulumu silindi. |
 | 2026-10-19 | 7 | Proje **Robesma** olarak yeniden adlandırıldı: Android paketi `com.roboesma.app` → `com.robesma.app`, simge adı, Application sınıfı, backend servis adı, veritabanı ve dokümanlar; 39 + 36 test ve derleme yeniden doğrulandı. |
 | 2026-10-19 | 8 | **Ücretsiz barındırma kiti:** `deploy/docker-compose.yml` (backend + Caddy, kalıcı volume), `Caddyfile` (Let's Encrypt + `X-Forwarded-For` temizliği), `setup.sh`, `backup.sh` ve `deploy/KURULUM.md`. Gerçek VM'de çalıştırılmadı. |
+| 2026-10-19 | 8 | **Maliyet düzeltmesi:** GCP'de dış IPv4 ücretli ($0.005/saat ≈ $3,65/ay; ücretsiz kota 1 saat/ay). Birincil yol **Oracle Always Free** ($0, genel IP dahil) yapıldı; `setup.sh` Oracle `iptables` kısıtını otomatik açıyor; GCP kılavuzu `KURULUM-GCP.md` olarak ayrıldı. |

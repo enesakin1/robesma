@@ -64,11 +64,12 @@ robesma/
     tests/                  36 pytest testi (mock/fake)
     requirements.txt        requirements-dev.txt  pytest.ini
     Dockerfile              .env.example
-  deploy/                   Ücretsiz sunucu kiti (Google Cloud e2-micro)
-    KURULUM.md              Adım adım kurulum kılavuzu
+  deploy/                   Ücretsiz sunucu kiti (Oracle Always Free)
+    KURULUM.md              Adım adım kurulum (Oracle, $0)
+    KURULUM-GCP.md          Alternatif: Google Cloud e2-micro (~$3,65/ay)
     docker-compose.yml      backend + caddy (HTTPS, kalıcı disk)
     Caddyfile               Let's Encrypt + ters vekil
-    setup.sh                Tek komut kurulum (Docker, swap, ufw, DuckDNS)
+    setup.sh                Tek komut kurulum (Docker, swap, iptables/ufw, DuckDNS)
     backup.sh               Tutarlı SQLite yedeği
   android/                  Kotlin Android uygulaması
     app/src/main/java/com/robesma/app/
@@ -171,15 +172,25 @@ docker run --rm -p 8080:8080 `
   -v robesma_data:/data robesma
 ```
 
-### Google Cloud e2-micro (~$3,65/ay, önerilen barındırma)
+### Oracle Cloud Always Free ($0, önerilen barındırma)
+
+- **$0/ay**: 2× AMD micro VM (1/8 OCPU, 1 GB RAM), 200 GB'a kadar disk,
+  **genel IPv4 dahil**, ayda 10 TB çıkış trafiği.
+- Hazır kit: [`deploy/KURULUM.md`](deploy/KURULUM.md) — VM oluşturma, Security
+  List, DuckDNS, SSH anahtarı, tek komut kurulum, yedek ve sorun giderme.
+- Oracle'ın Ubuntu imajları 80/443'ü `iptables` ile kapatır; `deploy/setup.sh`
+  bu izinleri otomatik ekler ve kalıcı kaydeder.
+- **Bilinçli risk:** Oracle, boşta duran Always Free makinesini geri alabilir
+  (düşük CPU/ağ kullanımı 7 gün sürerse). Makine geri alınırsa ~10 dakikada
+  yeniden kurulur; veriler `deploy/backup.sh` yedeğinden döner.
+
+### Google Cloud e2-micro (~$3,65/ay, alternatif)
 
 - **e2-micro** (1 GB RAM) + **30 GB disk** ücretsiz katmanda çalışır
   (`us-west1`, `us-central1`, `us-east1`). Evde bilgisayar gerekmez.
 - **Dış IPv4 ücretsiz değildir:** VM'e bağlı IP **$0.005/saat ≈ $3,65/ay**
-  (ücretsiz kota yalnızca 1 saat/ay). Yani toplam maliyet ~$3,65/ay; gerçekten
-  $0 isteyenler için Oracle Always Free alternatifi kılavuzda.
-- Hazır kit: [`deploy/KURULUM.md`](deploy/KURULUM.md) — VM oluşturma, DuckDNS,
-  tek komut kurulum (`deploy/setup.sh`), yedek ve sorun giderme.
+  (ücretsiz kota yalnızca 1 saat/ay). Yani toplam maliyet ~$3,65/ay.
+- Hazır kit: [`deploy/KURULUM-GCP.md`](deploy/KURULUM-GCP.md).
 - **Kalıcı disk zorunlu**: SQLite veritabanı ve şifreli Roborock oturumu Docker
   volume'unda tutulur (`DATABASE_PATH=/data/robesma.db`). Ücretsiz PaaS'ların
   çoğu (ör. Render) kalıcı disk vermez; bu yüzden küçük bir VM kullanılır.
@@ -187,16 +198,16 @@ docker run --rm -p 8080:8080 `
   tutulur.
 - HTTPS'i **Caddy** üstlenir: ücretsiz DuckDNS alan adı + otomatik Let's Encrypt
   sertifikası. Android üretim sürümü cleartext trafiği reddeder.
-- Ücretli alternatif: Fly.io yeni hesaplarda artık ücretsiz değil (~$2–3/ay);
-  aynı Docker imajı orada da çalışır.
+- Fly.io yeni hesaplarda ücretsiz değil (~$2–3/ay); aynı Docker imajı orada da
+  çalışır.
 
 ### Maliyet ve sürekli açık olma
 
 | Kalem | Gereksinim | Yaklaşık maliyet |
 |-------|-----------|------------------|
-| Küçük bulut makinesi | Sürekli açık, düşük trafik | **$0** (e2-micro ücretsiz katman) |
-| Kalıcı disk | 30 GB'a kadar | **$0** (ücretsiz katman) |
-| Dış IPv4 (HTTPS için zorunlu) | 1 adet | **~$3,65/ay** (GCP'de ücretli; Oracle'da $0) |
+| Küçük bulut makinesi | Sürekli açık, düşük trafik | **$0** (Oracle Always Free / GCP e2-micro) |
+| Kalıcı disk | Birkaç GB | **$0** (Always Free / ücretsiz katman) |
+| Genel IPv4 (HTTPS için zorunlu) | 1 adet | **$0** (Oracle'da dahil; GCP'de ~$3,65/ay) |
 | Ev içi ek bilgisayar | **Gerekmez** | — |
 
 ### Resmî olmayan protokolün riskleri
@@ -391,7 +402,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   devam, durdur (yanlışlıkla robotu çalıştırmamak için gönderilmedi).
 - Komut doğrulama gecikmelerinin gerçek zamanlaması.
 - Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
-- Bulut dağıtımı: `deploy/` kiti (Google Cloud e2-micro + Docker + Caddy +
+- Bulut dağıtımı: `deploy/` kiti (Oracle Always Free / GCP + Docker + Caddy +
   DuckDNS) hazır, ancak gerçek bir VM'de çalıştırılıp doğrulanmadı.
 - Q7 Max dışındaki modeller.
 
