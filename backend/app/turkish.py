@@ -1,0 +1,197 @@
+"""Turkish labels and state-family helpers for robot telemetry."""
+
+from __future__ import annotations
+
+STATE_NAMES: dict[int, str] = {
+    0: "unknown",
+    1: "starting",
+    2: "charger_disconnected",
+    3: "idle",
+    4: "remote_control",
+    5: "cleaning",
+    6: "returning_home",
+    7: "manual_mode",
+    8: "charging",
+    9: "charging_problem",
+    10: "paused",
+    11: "spot_cleaning",
+    12: "error",
+    13: "shutting_down",
+    14: "updating",
+    15: "docking",
+    16: "going_to_target",
+    17: "zoned_cleaning",
+    18: "segment_cleaning",
+    22: "emptying_the_bin",
+    23: "washing_the_mop",
+    25: "washing_the_mop",
+    26: "going_to_wash_the_mop",
+    28: "in_call",
+    29: "mapping",
+    30: "egg_attack",
+    32: "patrol",
+    33: "attaching_the_mop",
+    34: "detaching_the_mop",
+    100: "charging_complete",
+    101: "device_offline",
+    103: "locked",
+    202: "air_drying_stopping",
+    6301: "robot_status_mopping",
+    6302: "clean_mop_cleaning",
+    6303: "clean_mop_mopping",
+    6304: "segment_mopping",
+    6305: "segment_clean_mop_cleaning",
+    6306: "segment_clean_mop_mopping",
+    6307: "zoned_mopping",
+    6308: "zoned_clean_mop_cleaning",
+    6309: "zoned_clean_mop_mopping",
+    6310: "back_to_dock_washing_duster",
+}
+
+STATE_TEXTS: dict[int, str] = {
+    0: "Durum bilinmiyor",
+    1: "Temizliğe hazırlanıyor",
+    2: "Şarjdan çıktı",
+    3: "Boşta",
+    4: "Uzaktan kumanda açık",
+    5: "Temizlik yapıyor",
+    6: "İstasyona dönüyor",
+    7: "Manuel modda",
+    8: "Şarj oluyor",
+    9: "Şarj sorunu var",
+    10: "Temizlik duraklatıldı",
+    11: "Nokta temizliği yapıyor",
+    12: "Hata var",
+    13: "Kapanıyor",
+    14: "Güncelleniyor",
+    15: "İstasyona yerleşiyor",
+    16: "Hedefe gidiyor",
+    17: "Bölge temizliği yapıyor",
+    18: "Oda temizliği yapıyor",
+    22: "Toz haznesini boşaltıyor",
+    23: "Paspası yıkıyor",
+    25: "Paspası yıkıyor",
+    26: "Paspas yıkamaya gidiyor",
+    28: "Görüntülü aramada",
+    29: "Harita oluşturuyor",
+    30: "Eğlence modunda",
+    32: "Devriye geziyor",
+    33: "Paspası takıyor",
+    34: "Paspası çıkarıyor",
+    100: "Şarj tamamlandı",
+    101: "Çevrimdışı",
+    103: "Kilitli",
+    202: "Paspas kurutmayı durduruyor",
+    6301: "Temizlik yapıyor",
+    6302: "Temizlik yapıyor",
+    6303: "Paspaslama yapıyor",
+    6304: "Oda temizliği yapıyor",
+    6305: "Temizlik yapıyor",
+    6306: "Paspaslama yapıyor",
+    6307: "Bölge temizliği yapıyor",
+    6308: "Temizlik yapıyor",
+    6309: "Paspaslama yapıyor",
+    6310: "İstasyona dönüyor",
+}
+
+CLEANING_STATES = {1, 5, 11, 17, 18, 6301, 6302, 6303, 6304, 6305, 6306, 6307, 6308, 6309}
+PAUSED_STATES = {10}
+DOCKED_STATES = {8, 22, 23, 25, 100}
+RETURNING_STATES = {6, 15, 26}
+
+_ERROR_TEXTS: dict[int, str] = {
+    0: "Hata yok",
+    1: "LiDAR kilitli veya engelli",
+    2: "Çarpışma sensörü takılı",
+    3: "Tekerlek sıkışmış",
+    4: "Fırça sıkışmış",
+    5: "Ana fırça sıkışmış",
+    6: "Yan fırça sıkışmış",
+    7: "Tekerlek sıkışmış",
+    8: "Sensör engelli",
+    9: "Toz haznesi takılı değil",
+    10: "Su haznesi takılı değil",
+    11: "Filtre kirli veya takılı değil",
+    12: "Kenar fırçası sorunu",
+    16: "Konum bulunamadı",
+    17: "Harita sorunu",
+    18: "Harita yüklenemedi",
+    21: "Ana fırça sorunu",
+    22: "Yan fırça sorunu",
+    23: "Tekerlek sorunu",
+    24: "Tekerlek sorunu",
+    26: "Fırça sorunu",
+    27: "Filtre sorunu",
+    28: "Toz haznesi sorunu",
+    29: "Su haznesi sorunu",
+    30: "Pil sorunu",
+    31: "İstasyon bağlantı sorunu",
+    32: "Paspas sorunu",
+    33: "Paspas sorunu",
+    34: "Paspas sorunu",
+}
+
+
+def state_name(code: int | None) -> str:
+    if code is None:
+        return "unknown"
+    return STATE_NAMES.get(code, f"unknown_{code}")
+
+
+def state_text(code: int | None) -> str:
+    if code is None:
+        return "Durum bilinmiyor"
+    return STATE_TEXTS.get(code, "Robottan bilinmeyen bir durum bildirildi")
+
+
+def error_text(code: int | None) -> str | None:
+    if code is None or code == 0:
+        return None
+    return _ERROR_TEXTS.get(code, f"Robot bir hata bildirdi (kod {code})")
+
+
+def is_cleaning(code: int | None) -> bool:
+    return code in CLEANING_STATES
+
+
+def is_paused(code: int | None) -> bool:
+    return code in PAUSED_STATES
+
+
+def is_docked(code: int | None) -> bool:
+    return code in DOCKED_STATES
+
+
+def is_returning(code: int | None) -> bool:
+    return code in RETURNING_STATES
+
+
+def is_offline(code: int | None) -> bool:
+    return code == 101
+
+
+def verification_matches(action: str, code: int | None) -> bool:
+    """Return whether ``code`` is consistent with the requested action."""
+    if action in {"clean_rooms", "clean_all", "resume"}:
+        return is_cleaning(code)
+    if action == "pause":
+        return is_paused(code)
+    if action == "dock":
+        return is_docked(code) or is_returning(code)
+    if action == "stop":
+        return not is_cleaning(code)
+    return False
+
+
+def success_message(action: str, verified: bool) -> str:
+    action_text = {
+        "clean_rooms": "Oda temizliği",
+        "clean_all": "Tam ev temizliği",
+        "dock": "İstasyona dönüş",
+        "pause": "Duraklatma",
+        "resume": "Temizliğe devam",
+        "stop": "Durdurma",
+    }.get(action, "Komut")
+    if verified:
+        return f"{action_text} komutu robota ulaştı ve durum doğrulandı."
+    return f"{action_text} komutu robota iletildi; durum henüz doğrulanmadı."

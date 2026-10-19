@@ -1,0 +1,724 @@
+"""Adapter around python-roborock for a single Q7 Max (V1 protocol).
+
+Verified against python-roborock 7.13.0:
+- login: RoborockApiClient.request_code()/code_login()
+- discovery: create_device_manager(UserParams(...)).get_devices()
+- status: device.v1_properties.status.refresh()
+- rooms: device.v1_properties.rooms.refresh()
+- selective clean: APP_SEGMENT_CLEAN params=[{"segments": [...], "repeat": 1}]
+- full clean: APP_START, dock: APP_CHARGE, pause: APP_PAUSE, stop: APP_STOP
+- resume: APP_START, only when the robot is paused
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from dataclasses import asdict, dataclass
+from typing import Any
+
+import aiohttp
+from roborock.data import UserData
+from roborock.devices.device import RoborockDevice
+from roborock.devices.device_manager import UserParams, create_device_manager
+from roborock.exceptions import (
+    RoborockAccountDoesNotExist,
+    RoborockBackoffException,
+    RoborockConnectionException,
+    RoborockDeviceBusy,
+    RoborockException,
+    RoborockInvalidCode,
+    RoborockInvalidCredentials,
+    RoborockInvalidEmail,
+    RoborockInvalidStatus,
+    RoborockInvalidUserAgreement,
+    RoborockNoResponseFromBaseURL,
+    RoborockNoUserAgreement,
+    RoborockRateLimit,
+    RoborockTimeout,
+    RoborockTooFrequentCodeRequests,
+    RoborockUnsupportedFeature,
+    UnknownMethodError,
+)
+from roborock.roborock_typing import RoborockCommand
+from roborock.web_api import RoborockApiClient
+
+from .config import Settings
+from .db import Database
+from .errors import (
+    AppError,
+    auth_expired,
+    auth_required,
+    command_rejected,
+    device_busy,
+    device_not_found,
+    device_offline,
+    invalid_state,
+    login_required,
+    roborock_timeout,
+    roborock_unavailable,
+    rooms_unavailable,
+    unknown_room,
+    unsupported_command,
+)
+from .security import SessionCipher
+from .turkish import (
+    error_text,
+    is_cleaning,
+    is_docked,
+    is_offline,
+    is_paused,
+    is_returning,
+    state_name,
+    state_text,
+    success_message,
+    verification_matches,
+)
+
+_LOGGER = logging.getLogger(__name__)
+_PENDING_LOGIN_TTL = 600.0
+
+
+@dataclass
+class StoredSession:
+    username: str
+    user_data: dict[str, Any]
+    base_url: str | None
+    device_duid: str | None = None
+    device_name: str | None = None
+
+    def to_bytes(self) -> bytes:
+        return json.dumps(asdict(self), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    @classmethod
+    def from_bytes(cls, raw: bytes) -> "StoredSession":
+        data = json.loads(raw.decode("utf-8"))
+        return cls(
+            username=str(data["username"]),
+            user_data=dict(data["user_data"]),
+            base_url=data.get("base_url"),
+            device_duid=data.get("device_duid"),
+            device_name=data.get("device_name"),
+        )
+
+
+@dataclass
+class PendingLogin:
+    client: RoborockApiClient
+    expires_at: float
+
+
+def mask_email(email: str) -> str:
+    local, _, domain = email.partition("@")
+    if not domain:
+        return "***"
+    visible = local[:1] if local else ""
+    return f"{visible}***@{domain}"
+
+
+def mask_duid(duid: str | None) -> str:
+    if not duid:
+        return "***"
+    return f"{duid[:4]}***"
+
+
+def _enum_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    if hasattr(value, "value"):
+        value = value.value
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+class RoborockService:
+    """Owns the Roborock session, device manager and command serialization."""
+
+    def __init__(self, settings: Settings, db: Database) -> None:
+        self._settings = settings
+        self._db = db
+        self._cipher = SessionCipher(settings.encryption_key)
+        self._session: StoredSession | None = None
+        self._manager = None
+        self._device: RoborockDevice | None = None
+        self._http: aiohttp.ClientSession | None = None
+        self._state_lock = asyncio.Lock()
+        self._command_lock = asyncio.Lock()
+        self._pending: dict[str, PendingLogin] = {}
+
+    # ------------------------------------------------------------------ lifecycle
+    async def close(self) -> None:
+        if self._manager is not None:
+            try:
+                await self._manager.close()
+            except Exception:  # noqa: BLE001 - teardown must not mask shutdown
+                _LOGGER.warning("Roborock manager could not be closed cleanly")
+            self._manager = None
+            self._device = None
+        if self._http is not None and not self._http.closed:
+            await self._http.close()
+        self._http = None
+        self._pending.clear()
+
+    async def _get_http(self) -> aiohttp.ClientSession:
+        if self._http is None or self._http.closed:
+            timeout = aiohttp.ClientTimeout(
+                total=self._settings.roborock_connect_timeout,
+                connect=15,
+                sock_read=30,
+            )
+            self._http = aiohttp.ClientSession(timeout=timeout)
+        return self._http
+
+    # ------------------------------------------------------------------ session storage
+    async def _load_session(self) -> StoredSession | None:
+        if self._session is not None:
+            return self._session
+        raw = await self._db.load_session()
+        if raw is None:
+            return None
+        try:
+            self._session = StoredSession.from_bytes(self._cipher.decrypt(raw))
+        except (ValueError, KeyError, json.JSONDecodeError):
+            _LOGGER.warning("Stored Roborock session is unreadable; clearing it")
+            await self._db.delete_session()
+            self._session = None
+            return None
+        return self._session
+
+    async def _save_session(self) -> None:
+        if self._session is None:
+            return
+        await self._db.save_session(self._cipher.encrypt(self._session.to_bytes()))
+
+    async def _clear_session(self) -> None:
+        self._session = None
+        await self._db.delete_session()
+        if self._manager is not None:
+            try:
+                await self._manager.close()
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Manager close failed during session invalidation")
+        self._manager = None
+        self._device = None
+
+    # ------------------------------------------------------------------ login
+    def _prune_pending(self) -> None:
+        now = time.monotonic()
+        for email in [email for email, pending in self._pending.items() if pending.expires_at <= now]:
+            self._pending.pop(email, None)
+
+    async def request_code(self, email: str) -> str:
+        email = email.strip().lower()
+        self._prune_pending()
+        http = await self._get_http()
+        client = RoborockApiClient(username=email, session=http)
+        try:
+            await asyncio.wait_for(client.request_code(), timeout=self._settings.roborock_command_timeout)
+        except (RoborockTooFrequentCodeRequests, RoborockRateLimit) as exc:
+            raise AppError(
+                "ROBOROCK_RATE_LIMIT",
+                "Çok fazla kod istendi. Lütfen birkaç dakika sonra tekrar deneyin.",
+                429,
+            ) from exc
+        except RoborockInvalidEmail as exc:
+            raise AppError("ROBOROCK_INVALID_EMAIL", "E-posta adresi geçersiz.", 422) from exc
+        except RoborockAccountDoesNotExist as exc:
+            raise AppError("ROBOROCK_ACCOUNT_NOT_FOUND", "Bu e-posta ile Roborock hesabı bulunamadı.", 404) from exc
+        except RoborockNoResponseFromBaseURL as exc:
+            raise AppError(
+                "ROBOROCK_UNAVAILABLE",
+                "Roborock sunucusuna ulaşılamadı. İnternet bağlantısını kontrol edin.",
+                502,
+            ) from exc
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise roborock_timeout() from exc
+        except (aiohttp.ClientError, OSError, RoborockConnectionException) as exc:
+            raise roborock_unavailable() from exc
+        except RoborockException as exc:
+            _LOGGER.warning("Roborock code request failed (%s)", type(exc).__name__)
+            raise roborock_unavailable() from exc
+
+        self._pending[email] = PendingLogin(client=client, expires_at=time.monotonic() + _PENDING_LOGIN_TTL)
+        return "Doğrulama kodu e-posta adresinize gönderildi."
+
+    async def verify_code(self, email: str, code: str) -> dict[str, Any]:
+        email = email.strip().lower()
+        self._prune_pending()
+        http = await self._get_http()
+        pending = self._pending.get(email)
+        client = pending.client if pending is not None else RoborockApiClient(username=email, session=http)
+        try:
+            user_data = await asyncio.wait_for(
+                client.code_login(code), timeout=self._settings.roborock_command_timeout
+            )
+            base_url = await asyncio.wait_for(client.base_url, timeout=15)
+        except RoborockInvalidCode as exc:
+            raise AppError("ROBOROCK_CODE_INVALID", "Doğrulama kodu geçersiz. Kodu kontrol edin.", 401) from exc
+        except RoborockNoUserAgreement as exc:
+            raise AppError(
+                "ROBOROCK_USER_AGREEMENT",
+                "Roborock kullanıcı sözleşmesini önce Roborock uygulamasında kabul edin.",
+                422,
+            ) from exc
+        except RoborockInvalidUserAgreement as exc:
+            raise AppError(
+                "ROBOROCK_USER_AGREEMENT",
+                "Roborock sözleşmesi yeniden kabul edilmeli. Roborock uygulamasından giriş yapıp tekrar deneyin.",
+                422,
+            ) from exc
+        except RoborockTooFrequentCodeRequests as exc:
+            raise AppError("ROBOROCK_RATE_LIMIT", "Çok fazla deneme yapıldı. Lütfen bekleyin.", 429) from exc
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise roborock_timeout() from exc
+        except (aiohttp.ClientError, OSError, RoborockConnectionException) as exc:
+            raise roborock_unavailable() from exc
+        except RoborockException as exc:
+            _LOGGER.warning("Roborock code login failed (%s)", type(exc).__name__)
+            raise roborock_unavailable() from exc
+
+        self._pending.pop(email, None)
+        await self._clear_session()
+        self._session = StoredSession(
+            username=email,
+            user_data=user_data.as_dict(),
+            base_url=base_url,
+            device_duid=None,
+            device_name=None,
+        )
+        await self._save_session()
+
+        message = "Roborock hesabına giriş yapıldı."
+        device_info = None
+        try:
+            device = await self._ensure_device()
+            device_info = self._device_out(device, selected=True)
+            message = f"Giriş başarılı. {device.name} bulundu."
+        except AppError as exc:
+            # Login itself succeeded; the robot may be offline. Report that without
+            # discarding the valid, encrypted session.
+            message = f"Giriş başarılı, ancak robot şu anda doğrulanamadı: {exc.message}"
+        return {
+            "ok": True,
+            "roborock_logged_in": True,
+            "account": mask_email(email),
+            "device": device_info,
+            "message": message,
+        }
+
+    async def logout(self) -> None:
+        await self._clear_session()
+        await self._db.delete_room_names()
+        self._pending.clear()
+
+    # ------------------------------------------------------------------ discovery
+    async def get_session_info(self) -> dict[str, Any]:
+        session = await self._load_session()
+        if session is None:
+            return {
+                "ok": True,
+                "paired": True,
+                "roborock_logged_in": False,
+                "account": None,
+                "device": None,
+                "message": "Roborock hesabına giriş yapın.",
+            }
+        device_out = None
+        if session.device_duid:
+            device_out = {
+                "duid_masked": mask_duid(session.device_duid),
+                "name": session.device_name or "Roborock",
+                "online": None,
+                "protocol": "1.0",
+                "selected": True,
+            }
+        return {
+            "ok": True,
+            "paired": True,
+            "roborock_logged_in": True,
+            "account": mask_email(session.username),
+            "device": device_out,
+            "message": None,
+        }
+
+    async def list_devices(self) -> list[dict[str, Any]]:
+        await self._ensure_device()
+        assert self._manager is not None
+        devices = await self._manager.get_devices()
+        selected_duid = self._device.duid if self._device is not None else None
+        return [self._device_out(device, selected=device.duid == selected_duid) for device in devices]
+
+    @staticmethod
+    def _device_out(device: RoborockDevice, selected: bool) -> dict[str, Any]:
+        return {
+            "duid_masked": mask_duid(device.duid),
+            "name": device.name,
+            "online": device.device_info.online,
+            "protocol": device.device_info.pv,
+            "selected": selected,
+        }
+
+    async def _select_device(self, devices: list[RoborockDevice]) -> RoborockDevice:
+        v1_devices = [device for device in devices if device.v1_properties is not None]
+        if not v1_devices:
+            raise device_not_found("Hesapta harita destekli bir Roborock süpürge bulunamadı.")
+
+        if self._settings.device_name:
+            wanted = self._settings.device_name.casefold()
+            matches = [device for device in v1_devices if device.name.casefold() == wanted]
+            if not matches:
+                raise device_not_found(f"'{self._settings.device_name}' adlı robot bulunamadı.")
+            return matches[0]
+
+        session = await self._load_session()
+        if session and session.device_duid:
+            for device in v1_devices:
+                if device.duid == session.device_duid:
+                    return device
+
+        q7_devices = [
+            device
+            for device in v1_devices
+            if "q7" in f"{device.name} {device.product.model}".casefold()
+        ]
+        if len(q7_devices) == 1:
+            return q7_devices[0]
+        if len(v1_devices) == 1:
+            return v1_devices[0]
+        names = ", ".join(device.name for device in v1_devices)
+        raise device_not_found(
+            f"Birden fazla uygun robot bulundu ({names}). ROBOROCK_DEVICE_NAME ayarlayın."
+        )
+
+    async def _ensure_device(self) -> RoborockDevice:
+        session = await self._load_session()
+        if session is None:
+            raise login_required()
+        if self._device is not None:
+            return self._device
+
+        async with self._state_lock:
+            if self._device is not None:
+                return self._device
+            http = await self._get_http()
+
+            async def discover() -> RoborockDevice:
+                user_data = UserData.from_dict(session.user_data)
+                manager = await create_device_manager(
+                    UserParams(
+                        username=session.username,
+                        user_data=user_data,
+                        base_url=session.base_url,
+                    ),
+                    session=http,
+                )
+                self._manager = manager
+                found = await manager.get_devices()
+                return await self._select_device(found)
+
+            try:
+                # Discovery opens the persistent MQTT connection to the robot.
+                # Without this bound an unreachable robot would hang the request
+                # until the client gave up.
+                device = await asyncio.wait_for(
+                    discover(), timeout=self._settings.roborock_connect_timeout
+                )
+            except (asyncio.TimeoutError, TimeoutError) as exc:
+                self._manager = None
+                self._device = None
+                raise roborock_timeout() from exc
+            except RoborockInvalidCredentials as exc:
+                await self._clear_session()
+                raise auth_expired() from exc
+            except RoborockException as exc:
+                _LOGGER.warning("Device discovery failed (%s)", type(exc).__name__)
+                raise AppError(
+                    "DEVICE_DISCOVERY_FAILED",
+                    "Robot listesi alınamadı. Roborock bağlantısını kontrol edin.",
+                    502,
+                ) from exc
+            except (aiohttp.ClientError, OSError) as exc:
+                raise roborock_unavailable() from exc
+
+            self._device = device
+            session.device_duid = device.duid
+            session.device_name = device.name
+            await self._save_session()
+            return device
+
+    # ------------------------------------------------------------------ status / rooms
+    async def _read_status(self, device: RoborockDevice) -> dict[str, Any]:
+        if device.v1_properties is None:
+            raise unsupported_command()
+        if device.device_info.online is False:
+            raise device_offline()
+        try:
+            status = device.v1_properties.status
+            await asyncio.wait_for(status.refresh(), timeout=self._settings.roborock_command_timeout)
+        except RoborockInvalidCredentials as exc:
+            await self._clear_session()
+            raise auth_expired() from exc
+        except (asyncio.TimeoutError, TimeoutError, RoborockTimeout) as exc:
+            raise roborock_timeout() from exc
+        except (RoborockConnectionException, RoborockBackoffException, aiohttp.ClientError, OSError) as exc:
+            raise device_offline() from exc
+        except RoborockException as exc:
+            _LOGGER.warning("Status refresh failed (%s)", type(exc).__name__)
+            raise roborock_unavailable() from exc
+
+        state_code = _enum_int(status.state)
+        error_code = _enum_int(status.error_code)
+        battery = status.battery
+        online = not is_offline(state_code)
+        return {
+            "state_code": state_code,
+            "state": state_name(state_code),
+            "state_text": state_text(state_code),
+            "battery": battery,
+            "charging": is_docked(state_code),
+            "cleaning": is_cleaning(state_code),
+            "paused": is_paused(state_code),
+            "docked": is_docked(state_code),
+            "returning": is_returning(state_code),
+            "error_code": error_code,
+            "error_text": error_text(error_code),
+            "map_present": bool(status.map_present),
+            "online": online,
+        }
+
+    async def status(self) -> dict[str, Any]:
+        device = await self._ensure_device()
+        result = await self._read_status(device)
+        if not result["online"]:
+            raise device_offline()
+        return result
+
+    async def rooms(self) -> dict[str, Any]:
+        device = await self._ensure_device()
+        status = await self._read_status(device)
+        if not status["online"]:
+            raise device_offline()
+        return await self._read_rooms(device, status)
+
+    async def _read_rooms(self, device: RoborockDevice, status: dict[str, Any]) -> dict[str, Any]:
+        if device.v1_properties is None:
+            raise unsupported_command()
+        if not status.get("map_present"):
+            raise rooms_unavailable(
+                "Robotun kayıtlı haritası yok. Roborock uygulamasında bir harita oluşturun."
+            )
+        try:
+            rooms_trait = device.v1_properties.rooms
+            await asyncio.wait_for(rooms_trait.refresh(), timeout=self._settings.roborock_command_timeout)
+            mappings = list(rooms_trait.rooms or [])
+        except RoborockInvalidCredentials as exc:
+            await self._clear_session()
+            raise auth_expired() from exc
+        except (asyncio.TimeoutError, TimeoutError, RoborockTimeout) as exc:
+            raise roborock_timeout() from exc
+        except RoborockException as exc:
+            _LOGGER.warning("Room discovery failed (%s)", type(exc).__name__)
+            raise rooms_unavailable() from exc
+
+        if not mappings:
+            # Fallback for firmware that only exposes rooms through the home
+            # discovery path. This may switch maps, so it is only a fallback.
+            try:
+                home = device.v1_properties.home
+                await asyncio.wait_for(home.refresh(), timeout=self._settings.roborock_command_timeout)
+                mappings = list(home.current_rooms)
+            except (RoborockException, asyncio.TimeoutError, TimeoutError) as exc:
+                _LOGGER.info("Home room fallback failed (%s)", type(exc).__name__)
+                raise rooms_unavailable() from exc
+
+        if not mappings:
+            raise rooms_unavailable("Robot haritasında tanımlı oda bulunamadı.")
+
+        custom_names = await self._db.get_room_names(device.duid)
+        result = []
+        for mapping in mappings:
+            segment_id = int(mapping.segment_id)
+            custom = custom_names.get(segment_id)
+            source_name = getattr(mapping, "raw_name", None)
+            name = custom or source_name or f"Oda {segment_id}"
+            result.append(
+                {
+                    "segment_id": segment_id,
+                    "name": name,
+                    "source_name": source_name,
+                    "custom": bool(custom),
+                }
+            )
+        result.sort(key=lambda room: room["segment_id"])
+        return {"ok": True, "rooms": result, "map_present": True}
+
+    async def rename_room(self, segment_id: int, name: str) -> dict[str, Any]:
+        device = await self._ensure_device()
+        rooms = await self.rooms()
+        if not any(room["segment_id"] == segment_id for room in rooms["rooms"]):
+            raise unknown_room()
+        await self._db.set_room_name(device.duid, segment_id, name)
+        return {"ok": True, "segment_id": segment_id, "name": name}
+
+    # ------------------------------------------------------------------ commands
+    async def execute(self, action: str, segment_ids: list[int] | None = None) -> dict[str, Any]:
+        allowed = {"clean_rooms", "clean_all", "dock", "pause", "resume", "stop"}
+        if action not in allowed:
+            raise unsupported_command()
+
+        try:
+            await asyncio.wait_for(self._command_lock.acquire(), timeout=0.01)
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise device_busy("Önceki komut hâlâ işleniyor. Lütfen kısa bir süre sonra deneyin.") from exc
+
+        try:
+            device = await self._ensure_device()
+            status = await self._read_status(device)
+            if not status["online"]:
+                raise device_offline()
+            return await self._execute_locked(device, status, action, segment_ids or [])
+        finally:
+            self._command_lock.release()
+
+    async def _execute_locked(
+        self,
+        device: RoborockDevice,
+        status: dict[str, Any],
+        action: str,
+        segment_ids: list[int],
+    ) -> dict[str, Any]:
+        state_code = status["state_code"]
+
+        if action == "dock":
+            if is_docked(state_code):
+                return self._command_result(action, status, accepted=False, verified=True, message="Robot zaten istasyonda.")
+            if is_returning(state_code):
+                return self._command_result(action, status, accepted=False, verified=True, message="Robot zaten istasyona dönüyor.")
+            await self._send(device, RoborockCommand.APP_CHARGE)
+            return await self._verify(device, action)
+
+        if action == "pause":
+            if is_paused(state_code):
+                return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten duraklatılmış.")
+            if not is_cleaning(state_code):
+                raise invalid_state("Robot şu anda temizlik yapmıyor; duraklatılacak bir işlem yok.")
+            await self._send(device, RoborockCommand.APP_PAUSE)
+            return await self._verify(device, action)
+
+        if action == "resume":
+            if is_cleaning(state_code):
+                return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten sürüyor.")
+            if not is_paused(state_code):
+                # Never send APP_START here: on a docked/idle robot that could
+                # start an unintended full-home clean.
+                raise invalid_state("Devam etmek için robotun duraklatılmış olması gerekir.")
+            await self._send(device, RoborockCommand.APP_START)
+            return await self._verify(device, action)
+
+        if action == "stop":
+            if not is_cleaning(state_code) and not is_paused(state_code):
+                return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten çalışmıyor.")
+            await self._send(device, RoborockCommand.APP_STOP)
+            return await self._verify(device, action)
+
+        # Starting a new cleaning job.
+        if status["error_code"]:
+            raise invalid_state(f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin.")
+        if is_paused(state_code):
+            raise invalid_state("Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin.")
+        if is_cleaning(state_code):
+            raise device_busy("Robot zaten temizlik yapıyor.")
+
+        if action == "clean_all":
+            await self._send(device, RoborockCommand.APP_START)
+            return await self._verify(device, action)
+
+        if action == "clean_rooms":
+            if not segment_ids:
+                raise AppError("INVALID_REQUEST", "En az bir oda seçilmelidir.", 422)
+            rooms = await self._read_rooms(device, status)
+            valid_ids = {room["segment_id"] for room in rooms["rooms"]}
+            if any(segment_id not in valid_ids for segment_id in segment_ids):
+                raise unknown_room("Seçilen odalardan biri bu haritada yok. Oda listesini yenileyin.")
+            # Verified format from docs/V1_API_COMMANDS.md:
+            # app_segment_clean params = [{"segments": [17, 19], "repeat": 2}]
+            await self._send(
+                device,
+                RoborockCommand.APP_SEGMENT_CLEAN,
+                params=[{"segments": list(segment_ids), "repeat": 1}],
+            )
+            return await self._verify(device, action)
+
+        raise unsupported_command()
+
+    async def _send(self, device: RoborockDevice, command: RoborockCommand, params: Any = None) -> None:
+        if device.v1_properties is None:
+            raise unsupported_command()
+        try:
+            await asyncio.wait_for(
+                device.v1_properties.command.send(command, params=params),
+                timeout=self._settings.roborock_command_timeout,
+            )
+        except (UnknownMethodError, RoborockUnsupportedFeature) as exc:
+            raise unsupported_command() from exc
+        except RoborockInvalidCredentials as exc:
+            await self._clear_session()
+            raise auth_expired() from exc
+        except (RoborockDeviceBusy, RoborockInvalidStatus) as exc:
+            raise device_busy("Robot bu komutu şu anda kabul etmiyor. Durumu kontrol edin.") from exc
+        except (asyncio.TimeoutError, TimeoutError, RoborockTimeout) as exc:
+            raise roborock_timeout() from exc
+        except (RoborockConnectionException, RoborockBackoffException, aiohttp.ClientError, OSError) as exc:
+            raise device_offline() from exc
+        except RoborockException as exc:
+            _LOGGER.warning("Roborock command %s failed (%s)", command.name, type(exc).__name__)
+            raise command_rejected() from exc
+
+    def _command_result(
+        self,
+        action: str,
+        status: dict[str, Any],
+        *,
+        accepted: bool,
+        verified: bool,
+        message: str | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "accepted": accepted,
+            "verified": verified,
+            "state": status["state"],
+            "state_text": status["state_text"],
+            "state_code": status["state_code"],
+            "battery": status["battery"],
+            "message": message or success_message(action, verified),
+        }
+
+    async def _verify(self, device: RoborockDevice, action: str) -> dict[str, Any]:
+        latest: dict[str, Any] | None = None
+        for attempt in range(self._settings.roborock_verify_attempts):
+            await asyncio.sleep(self._settings.roborock_verify_delay)
+            try:
+                latest = await self._read_status(device)
+            except AppError as exc:
+                # The command was accepted. A transient read failure must not be
+                # reported as a command failure; it only means "not verified".
+                if exc.code in {"AUTH_EXPIRED", "ROBOROCK_TIMEOUT"}:
+                    raise
+                if attempt == self._settings.roborock_verify_attempts - 1:
+                    break
+                continue
+            if verification_matches(action, latest["state_code"]):
+                return self._command_result(action, latest, accepted=True, verified=True)
+
+        if latest is None:
+            raise AppError(
+                "COMMAND_UNVERIFIED",
+                "Komut robota iletildi ancak durum okunamadı. Lütfen durumu kontrol edin.",
+                502,
+            )
+        return self._command_result(action, latest, accepted=True, verified=False)

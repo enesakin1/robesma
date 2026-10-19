@@ -1,0 +1,263 @@
+package com.roboesma.app.net
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Thin, explicit HTTPS client for the Roboesma backend.
+ *
+ * Only the endpoints listed here exist; the app cannot ask the backend to
+ * execute an arbitrary Roborock method.
+ */
+class ApiClient(private val store: SecureStore) {
+
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        // The backend may spend up to ~30 s discovering the robot plus ~25 s
+        // reading its state before it answers, so the read timeout has to be
+        // larger than the server's own worst case.
+        .readTimeout(75, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    // ---------------------------------------------------------------- pairing/auth
+
+    suspend fun pair(serverUrl: String, pairingCode: String, deviceName: String): String {
+        val body = JSONObject()
+            .put("pairing_code", pairingCode)
+            .put("device_name", deviceName)
+        val response = execute(
+            baseUrl = normalizeBaseUrl(serverUrl),
+            method = Method.POST,
+            path = "/api/v1/pair",
+            body = body,
+            token = null,
+        )
+        return response.optString("token").ifBlank {
+            throw ApiException("PAIRING_FAILED", "Sunucu eşleştirme jetonu vermedi.", 0)
+        }
+    }
+
+    suspend fun requestCode(email: String): String {
+        val response = authenticated(
+            Method.POST,
+            "/api/v1/auth/request-code",
+            JSONObject().put("email", email),
+        )
+        return response.optString("message", "Doğrulama kodu gönderildi.")
+    }
+
+    suspend fun verifyCode(email: String, code: String): String {
+        val response = authenticated(
+            Method.POST,
+            "/api/v1/auth/verify-code",
+            JSONObject().put("email", email).put("code", code),
+        )
+        return response.optString("message", "Giriş başarılı.")
+    }
+
+    suspend fun session(): SessionInfo {
+        val response = authenticated(Method.GET, "/api/v1/session")
+        val device = response.optJSONObject("device")
+        return SessionInfo(
+            loggedIn = response.optBoolean("roborock_logged_in", false),
+            account = response.optStringOrNull("account"),
+            deviceName = device?.optStringOrNull("name"),
+            message = response.optStringOrNull("message"),
+        )
+    }
+
+    // ---------------------------------------------------------------- telemetry
+
+    suspend fun status(): RobotStatus {
+        val json = authenticated(Method.GET, "/api/v1/status")
+        return RobotStatus(
+            stateText = json.optString("state_text", "Durum bilinmiyor"),
+            battery = json.optBattery(),
+            cleaning = json.optBoolean("cleaning", false),
+            paused = json.optBoolean("paused", false),
+            docked = json.optBoolean("docked", false),
+            online = json.optBoolean("online", true),
+            errorText = json.optStringOrNull("error_text"),
+        )
+    }
+
+    suspend fun rooms(): List<Room> {
+        val json = authenticated(Method.GET, "/api/v1/rooms")
+        val array = json.optJSONArray("rooms") ?: return emptyList()
+        val rooms = ArrayList<Room>(array.length())
+        for (index in 0 until array.length()) {
+            val item = array.getJSONObject(index)
+            rooms.add(
+                Room(
+                    segmentId = item.getInt("segment_id"),
+                    name = item.getString("name"),
+                    custom = item.optBoolean("custom", false),
+                ),
+            )
+        }
+        return rooms
+    }
+
+    suspend fun renameRoom(segmentId: Int, name: String) {
+        authenticated(
+            Method.PUT,
+            "/api/v1/rooms/$segmentId",
+            JSONObject().put("name", name),
+        )
+    }
+
+    // ---------------------------------------------------------------- commands
+
+    suspend fun cleanRooms(segmentIds: List<Int>): CommandResult {
+        val body = JSONObject().put("segment_ids", org.json.JSONArray(segmentIds))
+        return parseCommand(
+            authenticated(Method.POST, "/api/v1/commands/clean-rooms", body),
+        )
+    }
+
+    suspend fun cleanAll(): CommandResult = command("/api/v1/commands/clean-all")
+
+    suspend fun dock(): CommandResult = command("/api/v1/commands/dock")
+
+    suspend fun pause(): CommandResult = command("/api/v1/commands/pause")
+
+    suspend fun resume(): CommandResult = command("/api/v1/commands/resume")
+
+    suspend fun stop(): CommandResult = command("/api/v1/commands/stop")
+
+    private suspend fun command(path: String): CommandResult =
+        parseCommand(authenticated(Method.POST, path, JSONObject()))
+
+    // ---------------------------------------------------------------- plumbing
+
+    private suspend fun authenticated(
+        method: Method,
+        path: String,
+        body: JSONObject? = null,
+    ): JSONObject {
+        val baseUrl = store.baseUrl?.trim()?.trimEnd('/')
+            ?: throw ApiException(ApiException.NOT_CONFIGURED, "Sunucu adresi ayarlanmamış.", 0)
+        val token = store.token
+            ?: throw ApiException("AUTH_REQUIRED", "Telefon sunucuya eşleştirilmemiş.", 401)
+        return execute(baseUrl, method, path, body, token)
+    }
+
+    private suspend fun execute(
+        baseUrl: String,
+        method: Method,
+        path: String,
+        body: JSONObject? = null,
+        token: String? = null,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val requestBuilder = Request.Builder()
+            .url(baseUrl + path)
+            .header("Accept", "application/json")
+        if (token != null) {
+            requestBuilder.header("Authorization", "Bearer $token")
+        }
+        when (method) {
+            Method.GET -> requestBuilder.get()
+            Method.POST -> requestBuilder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
+            Method.PUT -> requestBuilder.put((body ?: JSONObject()).toString().toRequestBody(jsonType))
+        }
+
+        try {
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                val json = parseJson(raw)
+                if (!response.isSuccessful) {
+                    val code = json?.optString("error").orEmpty().ifBlank { "HTTP_${response.code}" }
+                    val message = json?.optString("message").orEmpty().ifBlank {
+                        defaultMessage(response.code)
+                    }
+                    throw ApiException(code, message, response.code)
+                }
+                json ?: throw ApiException("INVALID_RESPONSE", "Sunucudan geçersiz yanıt geldi.", response.code)
+            }
+        } catch (error: ApiException) {
+            throw error
+        } catch (error: SocketTimeoutException) {
+            // The server answered too late (robot unreachable, cloud slow) or did
+            // not answer at all. This is not the same as "server not reachable".
+            throw ApiException(
+                ApiException.TIMEOUT,
+                "Sunucu zamanında yanıt vermedi. Robot çevrimdışı veya bağlantı yavaş olabilir; tekrar deneyin.",
+                0,
+            )
+        } catch (error: IOException) {
+            throw ApiException(ApiException.NETWORK, "Sunucuya ulaşılamıyor. İnternet bağlantınızı kontrol edin.", 0)
+        } catch (error: JSONException) {
+            throw ApiException("INVALID_RESPONSE", "Sunucudan geçersiz yanıt geldi.", 0)
+        }
+    }
+
+    private fun parseJson(raw: String): JSONObject? {
+        if (raw.isBlank()) return null
+        return try {
+            JSONObject(raw)
+        } catch (error: JSONException) {
+            null
+        }
+    }
+
+    private fun parseCommand(json: JSONObject): CommandResult = CommandResult(
+        accepted = json.optBoolean("accepted", false),
+        verified = json.optBoolean("verified", false),
+        stateText = json.optString("state_text", ""),
+        battery = json.optBattery(),
+        message = json.optString("message", ""),
+    )
+
+    private fun JSONObject.optBattery(): Int? {
+        if (!has("battery") || isNull("battery")) return null
+        val value = optInt("battery", -1)
+        return if (value in 0..100) value else null
+    }
+
+    private fun JSONObject.optStringOrNull(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        return optString(key).ifBlank { null }
+    }
+
+    private fun normalizeBaseUrl(input: String): String {
+        val trimmed = input.trim().trimEnd('/')
+        if (trimmed.isBlank()) {
+            throw ApiException(ApiException.NOT_CONFIGURED, "Sunucu adresi boş olamaz.", 0)
+        }
+        return if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+    }
+
+    private fun defaultMessage(status: Int): String = when (status) {
+        401 -> "Oturum geçersiz. Lütfen yeniden giriş yapın."
+        403 -> "Bu işlem için izin yok."
+        404 -> "İstenen kaynak bulunamadı."
+        409 -> "Robot şu anda bu komutu kabul etmiyor."
+        422 -> "Gönderilen bilgiler geçersiz."
+        429 -> "Çok fazla istek. Lütfen biraz bekleyin."
+        503 -> "Robot veya sunucu şu anda erişilebilir değil."
+        504 -> "İşlem zaman aşımına uğradı."
+        else -> "Sunucu hatası ($status)."
+    }
+
+    private enum class Method { GET, POST, PUT }
+}

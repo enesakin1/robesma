@@ -1,0 +1,167 @@
+package com.roboesma.app.voice
+
+import com.roboesma.app.net.Room
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VoiceCommandParserTest {
+
+    private val rooms = listOf(
+        Room(17, "Salon", custom = true),
+        Room(18, "Mutfak", custom = false),
+        Room(19, "Yatak odası", custom = false),
+        Room(20, "Banyo", custom = false),
+        Room(21, "Çocuk odası", custom = false),
+        Room(22, "Koridor", custom = false),
+    )
+
+    private fun parse(text: String): VoiceCommand = VoiceCommandParser.parse(text, rooms)
+
+    private fun roomIds(command: VoiceCommand): List<Int> =
+        (command as VoiceCommand.CleanRooms).rooms.map { it.segmentId }
+
+    // --------------------------------------------------------- required commands
+
+    @Test
+    fun `salonu temizle`() {
+        assertEquals(listOf(17), roomIds(parse("Salonu temizle.")))
+    }
+
+    @Test
+    fun `mutfagi temizle`() {
+        assertEquals(listOf(18), roomIds(parse("Mutfağı temizle.")))
+    }
+
+    @Test
+    fun `yatak odasini temizle`() {
+        assertEquals(listOf(19), roomIds(parse("Yatak odasını temizle.")))
+    }
+
+    @Test
+    fun `su odalari temizle salon ve mutfak`() {
+        assertEquals(listOf(17, 18), roomIds(parse("Şu odaları temizle: salon ve mutfak.")))
+    }
+
+    @Test
+    fun `butun evi temizle`() {
+        assertEquals(VoiceCommand.CleanAll, parse("Bütün evi temizle."))
+    }
+
+    @Test
+    fun `robotu istasyona gonder`() {
+        assertEquals(VoiceCommand.Dock, parse("Robotu istasyona gönder."))
+    }
+
+    @Test
+    fun `temizligi durdur`() {
+        assertEquals(VoiceCommand.Stop, parse("Temizliği durdur."))
+    }
+
+    @Test
+    fun `temizlige devam et`() {
+        assertEquals(VoiceCommand.Resume, parse("Temizliğe devam et."))
+    }
+
+    @Test
+    fun `robotun durumunu soyle`() {
+        assertEquals(VoiceCommand.SpeakStatus, parse("Robotun durumunu söyle."))
+    }
+
+    @Test
+    fun `sarji kac`() {
+        assertEquals(VoiceCommand.SpeakBattery, parse("Şarjı kaç?"))
+    }
+
+    // --------------------------------------------------------- variations
+
+    @Test
+    fun `variations for cleaning a room`() {
+        assertEquals(listOf(17), roomIds(parse("salon")))
+        assertEquals(listOf(17), roomIds(parse("salonu süpür")))
+        assertEquals(listOf(17), roomIds(parse("salonu temizle lütfen")))
+        assertEquals(listOf(18), roomIds(parse("mutfağı temizle")))
+        assertEquals(listOf(18), roomIds(parse("mutfak")))
+    }
+
+    @Test
+    fun `variations for full home`() {
+        assertEquals(VoiceCommand.CleanAll, parse("tüm evi temizle"))
+        assertEquals(VoiceCommand.CleanAll, parse("bütün evi süpür"))
+        assertEquals(VoiceCommand.CleanAll, parse("her yeri temizle"))
+        assertEquals(VoiceCommand.CleanAll, parse("evi baştan sona temizle"))
+    }
+
+    @Test
+    fun `variations for docking`() {
+        assertEquals(VoiceCommand.Dock, parse("şarja git"))
+        assertEquals(VoiceCommand.Dock, parse("geri dön"))
+        assertEquals(VoiceCommand.Dock, parse("robotu yuvasına gönder"))
+    }
+
+    @Test
+    fun `variations for stop pause and resume`() {
+        assertEquals(VoiceCommand.Stop, parse("temizliği iptal et"))
+        assertEquals(VoiceCommand.Stop, parse("durdur"))
+        assertEquals(VoiceCommand.Pause, parse("duraklat"))
+        assertEquals(VoiceCommand.Pause, parse("temizliği beklet"))
+        assertEquals(VoiceCommand.Resume, parse("devam et"))
+        assertEquals(VoiceCommand.Resume, parse("kaldığı yerden devam"))
+    }
+
+    @Test
+    fun `variations for status and battery`() {
+        assertEquals(VoiceCommand.SpeakStatus, parse("robot ne yapıyor"))
+        assertEquals(VoiceCommand.SpeakStatus, parse("durum nedir"))
+        assertEquals(VoiceCommand.SpeakBattery, parse("pili kaç"))
+        assertEquals(VoiceCommand.SpeakBattery, parse("batarya ne durumda"))
+    }
+
+    @Test
+    fun `multi room with ile and commas`() {
+        assertEquals(listOf(17, 18), roomIds(parse("salon ile mutfağı temizle")))
+        assertEquals(listOf(17, 18, 19), roomIds(parse("salon, mutfak ve yatak odası")))
+    }
+
+    // --------------------------------------------------------- failure modes
+
+    @Test
+    fun `unknown room asks for a selection`() {
+        assertEquals(VoiceCommand.UnknownRoom, parse("balkonu temizle"))
+    }
+
+    @Test
+    fun `unrelated sentence is unknown`() {
+        assertEquals(VoiceCommand.Unknown, parse("bugün hava çok güzel"))
+    }
+
+    @Test
+    fun `empty transcript is unknown`() {
+        assertEquals(VoiceCommand.Unknown, parse("   "))
+    }
+
+    @Test
+    fun `ambiguous rooms are surfaced`() {
+        val duplicate = listOf(Room(1, "Salon", true), Room(2, "Salon", false))
+        val command = VoiceCommandParser.parse("salonu temizle", duplicate)
+        assertTrue(command is VoiceCommand.AmbiguousRooms)
+        assertEquals(2, (command as VoiceCommand.AmbiguousRooms).candidates.size)
+    }
+
+    @Test
+    fun `room request without rooms becomes unknown room`() {
+        assertEquals(VoiceCommand.UnknownRoom, VoiceCommandParser.parse("salonu temizle", emptyList()))
+    }
+
+    @Test
+    fun `full home is not misread as a room when an ev room exists`() {
+        val withEv = rooms + Room(30, "Ev", custom = false)
+        assertEquals(VoiceCommand.CleanAll, VoiceCommandParser.parse("tüm evi temizle", withEv))
+    }
+
+    @Test
+    fun `arbitrary instructions produce no action`() {
+        assertEquals(VoiceCommand.Unknown, parse("kapıyı aç"))
+        assertEquals(VoiceCommand.Unknown, parse("internetten pizza söyle"))
+    }
+}

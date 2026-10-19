@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0F3D5C</color>
+    <color name="brand_primary">#0F3D5C</color>
+    <color name="brand_primary_dark">#0A2A40</color>
+    <color name="brand_accent">#1E88A8</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text_primary">#10222E</color>
+    <color name="text_secondary">#4A5A66</color>
+    <color name="message_info">#0F3D5C</color>
+    <color name="message_success">#1B6E3C</color>
+    <color name="message_error">#B00020</color>
+</resources>

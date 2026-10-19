@@ -1,0 +1,422 @@
+# Roboesma — Türkçe Sesli Roborock Q7 Max Kontrolü
+
+Roboesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
+süpürgesini büyük düğmelerle veya **Türkçe sesli komutlarla** kullanmasını sağlar.
+Seçmeli oda temizliği destekler: oda adları koda gömülü değildir, robottan/oturumdan
+keşfedilir ve kullanıcı bunlara istediği Türkçe adı verebilir.
+
+```
+[Android telefon]  --HTTPS + Bearer jeton-->  [FastAPI + python-roborock]
+  ses + büyük düğmeler                          Roborock bulutu (MQTT/RPC)
+                                                       |
+                                                [Q7 Max, evde]
+```
+
+---
+
+## 1. Neler yapabilir?
+
+| # | Türkçe komut (ses) | Uygulama karşılığı | Durum |
+|---|--------------------|--------------------|-------|
+| 1 | "Salonu temizle." | Seçmeli tek oda temizliği (`app_segment_clean`) | Uygulandı, mock ile test edildi |
+| 2 | "Mutfağı temizle." | Seçmeli tek oda temizliği | Uygulandı, mock ile test edildi |
+| 3 | "Yatak odasını temizle." | Seçmeli tek oda temizliği | Uygulandı, mock ile test edildi |
+| 4 | "Şu odaları temizle: salon ve mutfak." | Çoklu oda seçmeli temizlik | Uygulandı, mock ile test edildi |
+| 5 | "Bütün evi temizle." | Tam ev temizliği (`app_start`), onay diyaloğu | Uygulandı, mock ile test edildi |
+| 6 | "Robotu istasyona gönder." | Şarj istasyonuna dönüş (`app_charge`) | Uygulandı, mock ile test edildi |
+| 7 | "Temizliği durdur." | Durdur (`app_stop`) | Uygulandı, mock ile test edildi |
+| 8 | "Temizliğe devam et." | Devam (`app_start`, **yalnızca duraklatılmışsa**) | Uygulandı, mock ile test edildi |
+| 9 | "Robotun durumunu söyle." | Durum + pil (TTS ile okunur) | Uygulandı, mock ile test edildi |
+| 10 | "Şarjı kaç?" | Pil yüzdesi (TTS ile okunur) | Uygulandı, mock ile test edildi |
+
+Ek olarak: duraklatma, durum/pil yenileme, oda adı değiştirme, "Oda seç" ile
+listedan seçme ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
+
+> **Önemli:** Bu ortamda Roborock hesabı/parolası ve bağlı bir Q7 Max **yoktur**.
+> Canlı giriş, gerçek oda kimlikleri ve fiziksel temizlik **test edilmemiştir**.
+> Tüm testler mock/fake cihazlarla yapılmıştır. Bkz. bölüm 10.
+
+---
+
+## 2. Neden bu mimari?
+
+- `python-roborock` (sürüm **7.13.0**) Q7 Max'in kullandığı V1 protokolünü, oda
+  haritasını ve `app_segment_clean` komutunu destekler; ancak Python 3.11+ ister ve
+  Kotlin/Android içinde çalışmaz.
+- Resmî ve kararlı bir Roborock geliştirici API'si yoktur. Protokol tersine
+  mühendislikle bulunmuştur.
+- Bu yüzden **küçük bir Python arka ucu** (FastAPI + python-roborock) ev dışında
+  (Fly.io / VPS) çalışır; Android uygulaması ona HTTPS ile bağlanır.
+- Evde sürekli açık bilgisayar **gerekmez**. Arka uç tek küçük makinede çalışır.
+- Ayrıntılı gerekçe ve aşamalar: [`ROADMAP.md`](ROADMAP.md).
+
+---
+
+## 3. Depo yapısı
+
+```
+roboesma/
+  README.md                 Bu dosya
+  ROADMAP.md                Yol haritası, protokoller, aşama durumu
+  backend/                  FastAPI + python-roborock
+    app/                    config, errors, security, db, models,
+                            turkish, roborock_service, main
+    tests/                  36 pytest testi (mock/fake)
+    requirements.txt        requirements-dev.txt  pytest.ini
+    Dockerfile              .env.example
+  android/                  Kotlin Android uygulaması
+    app/src/main/java/com/roboesma/app/
+      MainActivity.kt       Ana ekran (düğmeler + ses)
+      SetupActivity.kt      Kurulum sihirbazı (eşleştirme + giriş)
+      net/                  ApiClient, SecureStore, modeller
+      voice/                TextNormalizer, RoomMatcher, VoiceCommandParser
+    app/src/test/java/...   36 Kotlin birim testi
+    gradlew / gradlew.bat   Gradle wrapper (8.7)
+    local.properties        (yerel, commit edilmez)
+```
+
+---
+
+## 4. Güvenlik ve kimlik bilgisi yönetimi (protokol)
+
+- Kaynak kodda **hiçbir parola, jeton veya API anahtarı yoktur**.
+- `.env` ve veritabanı **asla commit edilmez**; `.gitignore` kapsar.
+- **APK içinde gömülü ortak sır yoktur.** Telefon, tek seferlik `PAIRING_CODE` ile
+  eşleşir ve kendisine özel 256-bit jeton alır. Sunucuda jetonun SHA-256 özeti tutulur.
+- Roborock `UserData` (erişim jetonları) sunucuda `APP_ENCRYPTION_KEY` ile
+  **Fernet/AES şifreli** saklanır. Roborock **parolası hiç saklanmaz**; giriş, e-postaya
+  gönderilen kod ile yapılır.
+- Android jetonu **Android Keystore** ile şifrelenmiş paylaşımlı tercihlerde saklanır
+  (`EncryptedSharedPreferences`); `allowBackup=false`.
+- Tüm uzak trafik HTTPS'tir; Android üretimde cleartext'i reddeder (yalnızca
+  `10.0.2.2`, `127.0.0.1`, `localhost` istisnadır).
+- Eşleştirme ve giriş uçlarında hız sınırı, tüm uçlarda istek doğrulama ve zaman aşımı
+  vardır. Günlüklerde e-posta/jeton/kod bulunmaz.
+
+### İlk eşleştirmeden sonra yeni telefon ekleme
+
+Varsayılan olarak yalnızca **ilk** eşleştirmeye izin verilir. Yeni bir telefon
+eklemek için sunucuda `ALLOW_ADDITIONAL_PAIRING=true` yapıp yeni telefonu eşleştirin,
+sonra tekrar `false` yapın.
+
+### Kaybolan telefon / jeton sıfırlama
+
+1. Sunucuda `ALLOW_ADDITIONAL_PAIRING=true` yapın ve arka ucu yeniden başlatın.
+2. Yeni telefonda uygulamayı kurun, `PAIRING_CODE` ile eşleştirin.
+3. Eski jetonu geçersiz kılmak için Roborock hesabını etkilemeden, eski kayıtları
+   silmek isterseniz `data/roboesma.db` içindeki `installations` tablosunu temizleyin
+   (ya da arka ucu sıfırlayın) ve `ALLOW_ADDITIONAL_PAIRING` değerini `false` yapın.
+
+---
+
+## 5. Windows'ta arka ucu çalıştırma
+
+Gereksinim: **Python 3.11+** (bu proje 3.12.10 ile test edildi).
+
+```powershell
+cd backend
+
+# 1) Sanal ortam ve bağımlılıklar
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+
+# 2) Gizli değerleri üret (.env dosyasına yazın, commit ETMEYİN)
+.\.venv\Scripts\python.exe -c "import secrets; print('PAIRING_CODE=' + secrets.token_urlsafe(24))"
+.\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; print('APP_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
+Copy-Item .env.example .env
+# .env dosyasını açıp yukarıdaki iki değeri yapıştırın.
+
+# 3) Gizli değerler .env dosyasından otomatik okunur (bkz. app/config.py).
+#    Kabukta ayrıca tanımlamanız gerekmez.
+
+# 4) Çalıştır (Windows dahil her yerde aynı komut)
+.\.venv\Scripts\python.exe run_server.py
+```
+
+> **Windows'ta `uvicorn` komutunu doğrudan kullanmayın.** Uvicorn Windows'ta
+> varsayılan olarak `ProactorEventLoop` oluşturur; `add_reader`/`add_writer`
+> desteklemediği için `aiomqtt`/`paho-mqtt` (yani robotun MQTT bağlantısı)
+> `NotImplementedError` ile düşer ve robot "çevrimdışı" görünür.
+> `run_server.py`, `app/loop.py` içindeki seçici döngüyü kullanır.
+> Eşdeğer komut satırı: `python -m uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8080 --loop app.loop:loop_factory`
+> (Linux/Docker'da varsayılan döngü zaten seçici olduğu için sorun çıkmaz.)
+
+Test:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest
+```
+
+> Not: `.env` dosyası `app/config.py` tarafından otomatik okunur; aynı isimli
+> ortam değişkeni varsa kabuktaki değer kazanır. Uygulama **eksik/geçersiz
+> ayarla başlamaz** (güvenli varsayılan).
+
+### Docker
+
+```powershell
+cd backend
+docker build -t roboesma .
+docker run --rm -p 8080:8080 `
+  -e APP_ENCRYPTION_KEY="<anahtar>" `
+  -e PAIRING_CODE="<kod>" `
+  -e APP_ENV=production `
+  -v roboesma_data:/data roboesma
+```
+
+### Fly.io (önerilen barındırma)
+
+- Küçük bir `shared-cpu-1x` / 256 MB makine yeterlidir (**yaklaşık $3–7/ay**).
+- **Kalıcı volume** gerekir: SQLite veritabanı ve şifreli oturum orada tutulur
+  (`DATABASE_PATH=/data/roboesma.db`).
+- **Tek worker** çalıştırın (`--workers 1`): komut kilidi ve oturum bellekte tutulur.
+- Sırları `fly secrets set APP_ENCRYPTION_KEY=... PAIRING_CODE=...` ile verin.
+- `PAIRING_CODE`'u telefonda bir kez kullanın; gerekmiyorsa sonra döndürün.
+- TLS Fly tarafından sonlandırılır; HTTPS yanıtlarına `Strict-Transport-Security`
+  eklenir ve Android üretimde cleartext trafiği reddeder.
+
+### Maliyet ve sürekli açık olma
+
+| Kalem | Gereksinim | Yaklaşık maliyet |
+|-------|-----------|------------------|
+| Küçük bulut makinesi | Sürekli açık, düşük trafik | $0–7/ay |
+| Kalıcı disk | Birkaç MB | ~$0–1/ay |
+| Ev içi ek bilgisayar | **Gerekmez** | — |
+
+### Resmî olmayan protokolün riskleri
+
+- Roborock istemci/sunucu tarafını değiştirirse `python-roborock` geçici olarak
+  bozulabilir. Sürüm **sabitlendi** (`python-roborock==7.13.0`); güncelleme gerekirse
+  kontrollü yapılmalı.
+- Hesap güvenliği: Uygulama, Roborock hesabınıza sizin adınıza erişir. Parolanız
+  saklanmaz; ancak hesabınızın kullanım koşullarını ve iki adımlı doğrulama
+  ayarlarınızı gözden geçirin.
+- Barındırma sağlayıcınızın ve ağınızın güvenliğinden siz sorumlusunuz.
+
+---
+
+## 6. Android uygulamasını derleme ve kurma
+
+Gereksinim: **Android SDK** (platform 34, build-tools), **JDK 17**.
+Proje, Android Studio **2024.1.1 (Koala)** ile uyumlu olacak şekilde AGP **8.5.2**,
+compileSdk/targetSdk **34** kullanır.
+
+```powershell
+cd android
+
+# SDK yolunu yazın (commit etmeyin)
+"sdk.dir=C:/Users/<kullanıcı>/AppData/Local/Android/Sdk" | Set-Content local.properties
+
+# JAVA_HOME = Android Studio'nun JDK'si
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+
+# Birim testleri
+.\gradlew.bat testDebugUnitTest
+
+# APK üret
+.\gradlew.bat assembleDebug
+# Çıktı: app\build\outputs\apk\debug\app-debug.apk
+```
+
+Telefona kurma:
+
+```powershell
+# Telefonda Geliştirici Seçenekleri + USB hata ayıklama açık olmalı
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Alternatif: Android Studio ile `android/` klasörünü açıp **Run** deyin.
+
+Yayın (imzalı) sürüm için `assembleRelease` çalışır ve küçültülmüş bir APK üretir;
+mağazaya yüklemek için `app\build.gradle.kts` içine kendi `signingConfig`'inizi
+eklemeniz gerekir. Mevcut çıktı `app-release-unsigned.apk` olarak imzasızdır.
+
+### Android Studio ile açma
+
+1. Android Studio'da **File → Open** deyin.
+2. Depo kökünü değil, **`android` klasörünü** seçin
+   (`C:\Users\enesakin\Desktop\roboesma\android`). Gradle ayarları orada.
+3. **Settings → Build, Execution, Deployment → Build Tools → Gradle** bölümünde
+   *Gradle JDK* olarak **Embedded JDK 17** (JetBrains Runtime) seçin.
+4. **Sync Project with Gradle Files** (fil düğmesi). Proje AGP 8.5.2 / Gradle 8.7
+   kullanır ve Android Studio 2024.1.1 (Koala) ile uyumludur.
+5. Telefonu USB ile bağlayıp **Run ▶** deyin. `adb devices` cihazı görmelidir.
+
+> **Ses testi için gerçek telefon önerilir.** Emülatörlerde Türkçe (`tr-TR`) çevrimdışı
+> ses tanıma çoğu zaman yüklü olmaz; düğmeler her yerde çalışır.
+
+### Telefonla evdeki bilgisayara bağlanma (yerel test)
+
+- `debug` sürümü, yalnızca geliştirme için cleartext HTTP'ye izin verir
+  (`app/src/debug/res/xml/network_security_config.xml`). `release` sürümü HTTPS ister.
+- Bilgisayarda arka ucu başlatın (yukarıdaki komut `0.0.0.0:8080` dinler).
+- Telefon ve bilgisayar **aynı Wi-Fi'de** olmalı. Uygulamada sunucu adresi olarak
+  bilgisayarın yerel IP'sini yazın, örn. `http://192.168.1.16:8080`.
+- Windows Güvenlik Duvarı 8080 portunu engellerse izin verin.
+- Emülatör kullanıyorsanız adres `http://10.0.2.2:8080` olmalıdır.
+- Ev dışından/HTTPS ile kullanım için arka ucu Fly.io'ya veya bir VPS'e kurun
+  (bkz. bölüm 5); `https://...` adresini girin.
+
+---
+
+## 7. İlk kurulum (telefonda)
+
+Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
+
+1. **Sunucu adresi**: arka ucun HTTPS adresi (örn. `https://ornek.fly.dev`).
+   Yerel test için `http://10.0.2.2:8080` (yalnızca emülatör) kullanılabilir.
+2. **Eşleştirme kodu**: sunucudaki `PAIRING_CODE`. Telefon buna karşılık kendine özel
+   bir jeton alır (bir daha gösterilmez).
+3. **Roborock e-posta adresi** → "Kod gönder" → e-postaya gelen kodu yaz → "Girişi tamamla".
+   Şifre istenmez ve saklanmaz.
+4. "Robotu bul ve odaları getir" ile robotun görüldüğünü ve odaların geldiğini doğrulayın.
+5. "Başla" → ana ekran.
+
+### Ana ekran
+
+- Üstte **durum** ve **pil**.
+- Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`).
+- Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
+  Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
+- **Tüm evi temizle** (onay ister), **İstasyona gönder**, **Duraklat**, **Devam et**,
+  **Temizliği durdur**, **Yenile**, **Oda seç**, **Ayarlar**.
+
+---
+
+## 8. Komut ayrıştırma nasıl çalışır?
+
+- Tamamen **deterministik**, LLM'siz; yalnızca tanımlı eylemleri üretebilir.
+- Türkçe küçük harf, aksan sadeleştirme (ı/İ/ş/ğ/ü/ö/ç), kesme işareti ve noktalama
+  temizliği, boşluk sadeleştirme.
+- Oda eşleme: yalnızca robottan gelen oda adları kullanılır; `salon/salonu`,
+  `mutfak/mutfağı` (k→ğ), `çocuk/çocuğu` gibi ekler desteklenir; virgül/`ve`/`ile` çoklu
+  oda ayırır.
+- **Tahmin yok:** Bir söz birden çok odaya uyarsa veya hiçbir odaya uymazsa uygulama
+  seçim diyaloğu gösterir.
+- Örnekler: "salonu süpür", "mutfağı temizle lütfen", "tüm evi süpür", "şarja git",
+  "kaldığı yerden devam", "pili kaç", "robot ne yapıyor".
+
+---
+
+## 9. Güvenilirlik ve hata durumları
+
+| Durum | Davranış |
+|-------|----------|
+| Robot çevrimdışı | "Robot çevrimiçi değil..." mesajı; komut gönderilmez |
+| Oturum süresi bitti | "Yeniden giriş yapın"; Kurulum ekranı açılır |
+| Harita/oda yok | "Oda listesi alınamadı" + tam ev alternatifi |
+| Bilinmeyen oda | Seçim diyaloğu; asla tahminle temizlik başlatılmaz |
+| Robot meşgul / komut sürüyor | Cihaz başına kilit; "Robot şu anda meşgul" |
+| Zaten şarjda/istasyonda | Komut gönderilmez, "zaten istasyonda" denir |
+| Zaten duraklatılmış | "Devam et" güvenle çalışır; aksi halde reddedilir |
+| Yinelenen dokunuş | İşlem sürerken tüm düğmeler devre dışı |
+| İnternet/arka uç yok | "Sunucuya ulaşılamıyor..." |
+| Mikrofon izni yok | Uygulama çalışır; düğmeler kullanılabilir |
+| Ses tanıma kapalı | "Bu telefonda sesli tanıma kapalı" |
+| Desteklenmeyen komut | Eylem üretilmez; yalnızca izin verilen eylemler |
+
+**Kabul ≠ doğrulama:** Arka uç, komut gönderildikten sonra durumu yeniden okur.
+`accepted` (robot kabul etti) ile `verified` (yeni durum doğrulandı) ayrıdır. HTTP 200
+tek başına "temizlik başladı" anlamına gelmez.
+
+---
+
+## 10. Testler ve doğrulama durumu
+
+### Komutlar
+
+```powershell
+# Arka uç (39 test)
+cd backend
+.\.venv\Scripts\python.exe -m pytest
+
+# Android birim testleri (36 test)
+cd ..\android
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew.bat testDebugUnitTest
+```
+
+### Kapsam
+
+- **Arka uç (39):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
+  olması, çıkış, durum/pil, dinamik odalar, oda adı, tüm komutlar, hata eşlemesi
+  (401/403/409/422/502/503/504), şifreli oturum, Q7 önceliği, belirsiz cihaz,
+  oturum süresi, zaman aşımı, çevrimdışı, sınırlandırılmış cihaz keşfi
+  (`ROBOROCK_CONNECT_TIMEOUT`), olay döngüsü fabrikası (Windows Proactor regresyonu).
+- **Android (36):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (23: 10 zorunlu komut +
+  varyantlar + hata durumları).
+
+### Test edilen (mock/fake ile)
+
+- Tüm Türkçe komutların ayrıştırılması ve doğru eyleme eşlenmesi.
+- Oda eşleme, çoklu oda, bilinmeyen oda, belirsiz oda.
+- Arka uç API sözleşmesi, kimlik doğrulama, hız sınırı, hata zarfları.
+- Komut katmanı: `app_segment_clean` parametreleri, `app_start`, `app_charge`,
+  `app_pause`, `app_stop`.
+- Kabul/doğrulama ayrımı, doğrulama gecikmesi, çevrimdışı, oturum süresi, meşgul robot.
+- Şifreli depolama (Fernet) ve jeton özeti.
+- Olay döngüsünün `add_reader`/`add_writer` desteklemesi (Windows'ta robot
+  bağlantısını kıran hata için regresyon testi).
+
+### Gerçek hesapla **canlı doğrulanan** noktalar (yalnızca okuma)
+
+- Gerçek Roborock hesabına e-posta + kod ile giriş (`request-code`, `verify-code`).
+- Oturum saklama/geri yükleme ve cihaz seçimi (Q7 Max, V1 protokolü).
+- Durum okuma: `Şarj oluyor`, pil `100`, istasyonda.
+- Oda listesi: gerçek segment kimlikleri (16–20) ve robotun haritasındaki adlar.
+
+> Bu doğrulama **hiçbir temizlik komutu göndermeden** yapıldı; yalnızca durum ve
+> oda okundu.
+
+### Gerçek cihazda **doğrulanmayan** noktalar
+
+- Fiziksel temizlik komutları: oda temizliği, tam ev, istasyona dön, duraklat,
+  devam, durdur (yanlışlıkla robotu çalıştırmamak için gönderilmedi).
+- Komut doğrulama gecikmelerinin gerçek zamanlaması.
+- Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
+- Fly.io/Docker dağıtımı.
+- Q7 Max dışındaki modeller.
+
+> Hiçbir otomatik test fiziksel temizlik başlatmaz. Canlı denemeler yalnızca siz
+> kendi hesabınızı ve robotunuzu bağladığınızda yapılır.
+
+---
+
+## 11. Sorun giderme
+
+| Belirti | Olası neden | Çözüm |
+|---------|-------------|-------|
+| "Sunucuya ulaşılamıyor" | Adres yanlış / arka uç kapalı | Adresi (`http://10.0.2.2:8080` veya LAN IP) ve çalışan sunucuyu kontrol edin |
+| "Sunucu zamanında yanıt vermedi" | Robot çevrimdışı / bulut yavaş | Robotun açık ve Wi-Fi'de olduğunu doğrulayıp tekrar deneyin |
+| Durum hiç yüklenmiyor, logda `add_reader ... NotImplementedError` | Windows'ta ProactorEventLoop | `run_server.py` ile başlatın (bkz. bölüm 5) |
+| "Eşleştirme kodu geçersiz" | Kod yanlış | `.env`/sunucudaki `PAIRING_CODE` ile aynı olmalı |
+| "Eşleştirme kapalı" | Zaten eşleştirilmiş | `ALLOW_ADDITIONAL_PAIRING=true` yapın |
+| "Robot çevrimiçi değil" | Robot kapalı/ağ yok | Robotu ve Wi-Fi'yi kontrol edin |
+| "Oda listesi alınamadı" | Harita yok | Roborock uygulamasından harita oluşturun |
+| Oda adları tuhaf görünüyor | Ad robotun kendi haritasından gelir | Oda düğmesine **uzun basıp** istediğiniz adı verin |
+| "Bu robotu bulamadı" | Birden fazla süpürge | `ROBOROCK_DEVICE_NAME` ayarlayın |
+| Oturum sık bitiyor | Roborock oturumu | Ayarlar'dan tekrar giriş yapın |
+
+---
+
+## 12. Doğrulanmış kütüphane sözleşmesi (özet)
+
+`python-roborock 7.13.0` kaynağından doğrulandı:
+
+| İşlev | Kullanım |
+|-------|----------|
+| Giriş | `RoborockApiClient(email).request_code()` → `code_login(code)` |
+| Cihaz keşfi | `create_device_manager(UserParams(...)).get_devices()` |
+| Durum/pil | `device.v1_properties.status.refresh()` |
+| Odalar | `device.v1_properties.rooms.refresh()` |
+| Oda temizliği | `command.send(APP_SEGMENT_CLEAN, params=[{"segments":[...],"repeat":1}])` |
+| Tam ev | `command.send(APP_START)` |
+| İstasyona dön | `command.send(APP_CHARGE)` |
+| Duraklat | `command.send(APP_PAUSE)` |
+| Devam | `command.send(APP_START)` (yalnızca duraklatılmışsa) |
+| Durdur | `command.send(APP_STOP)` |
+
+Q7 Max, V1 protokolüdür (`pv = "1.0"`, `device.v1_properties` dolu). B01 Q7
+modelleri harita/oda yolunda farklıdır ve bu proje V1 yolunu kullanır.
