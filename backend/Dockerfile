@@ -6,17 +6,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN groupadd --system roboesma && useradd --system --gid roboesma --create-home roboesma
+RUN groupadd --system robesma && useradd --system --gid robesma --create-home robesma
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
-RUN mkdir -p /data && chown -R roboesma:roboesma /data /app
-USER roboesma
+RUN mkdir -p /data && chown -R robesma:robesma /data /app
+USER robesma
 
-ENV DATABASE_PATH=/data/roboesma.db
+ENV DATABASE_PATH=/data/robesma.db
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

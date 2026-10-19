@@ -1,4 +1,4 @@
-"""Run the Roboesma backend locally.
+"""Run the Robesma backend locally.
 
 Why this file exists instead of a plain ``uvicorn`` command:
 

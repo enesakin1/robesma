@@ -1,4 +1,4 @@
-package com.roboesma.app.net
+package com.robesma.app.net
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,7 +13,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 /**
- * Thin, explicit HTTPS client for the Roboesma backend.
+ * Thin, explicit HTTPS client for the Robesma backend.
  *
  * Only the endpoints listed here exist; the app cannot ask the backend to
  * execute an arbitrary Roborock method.

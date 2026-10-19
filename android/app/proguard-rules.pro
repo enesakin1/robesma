@@ -1,4 +1,4 @@
-# Roboesma release rules. keep is used because we rely on reflection-free
+# Robesma release rules. keep is used because we rely on reflection-free
 # libraries (OkHttp, Kotlin coroutines) and the Android JSON parser.
 -keepattributes SourceFile,LineNumberTable
 -dontwarn org.conscrypt.**

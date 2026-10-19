@@ -1,4 +1,4 @@
-package com.roboesma.app.net
+package com.robesma.app.net
 
 /**
  * Error raised for any failed backend interaction.

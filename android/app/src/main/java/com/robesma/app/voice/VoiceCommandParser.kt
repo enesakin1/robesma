@@ -1,6 +1,6 @@
-package com.roboesma.app.voice
+package com.robesma.app.voice
 
-import com.roboesma.app.net.Room
+import com.robesma.app.net.Room
 
 /**
  * Deterministic Turkish intent parser. No LLM, no network, no side effects.

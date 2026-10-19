@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.roboesma.app"
+    namespace = "com.robesma.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.roboesma.app"
+        applicationId = "com.robesma.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

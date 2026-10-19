@@ -1,4 +1,4 @@
-package com.roboesma.app
+package com.robesma.app
 
 import android.content.Intent
 import android.net.Uri
@@ -8,10 +8,10 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.roboesma.app.databinding.ActivitySetupBinding
-import com.roboesma.app.net.ApiClient
-import com.roboesma.app.net.ApiException
-import com.roboesma.app.net.SecureStore
+import com.robesma.app.databinding.ActivitySetupBinding
+import com.robesma.app.net.ApiClient
+import com.robesma.app.net.ApiException
+import com.robesma.app.net.SecureStore
 import kotlinx.coroutines.launch
 
 /**

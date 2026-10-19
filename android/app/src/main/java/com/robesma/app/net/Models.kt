@@ -1,4 +1,4 @@
-package com.roboesma.app.net
+package com.robesma.app.net
 
 /** A single cleanable room discovered from the robot map. */
 data class Room(

@@ -1,4 +1,4 @@
-# Roboesma — Geliştirme Yol Haritası ve Protokolleri
+# Robesma — Geliştirme Yol Haritası ve Protokolleri
 
 > Bu dosya projenin tek doğruluk kaynağıdır (single source of truth). Her aşama sonunda
 > **Aşama Durumu**, **Doğrulama Notları** ve **Değişiklik Günlüğü** bölümleri güncellenir.

@@ -30,7 +30,7 @@
             android:textSize="16sp" />
 
         <TextView
-            style="@style/Widget.Roboesma.SectionTitle"
+            style="@style/Widget.Robesma.SectionTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
@@ -66,7 +66,7 @@
 
         <Button
             android:id="@+id/pairButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -80,7 +80,7 @@
             android:visibility="gone">
 
             <TextView
-                style="@style/Widget.Roboesma.SectionTitle"
+                style="@style/Widget.Robesma.SectionTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
@@ -102,7 +102,7 @@
 
             <Button
                 android:id="@+id/sendCodeButton"
-                style="@style/Widget.Roboesma.BigButton"
+                style="@style/Widget.Robesma.BigButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
@@ -124,14 +124,14 @@
 
             <Button
                 android:id="@+id/verifyButton"
-                style="@style/Widget.Roboesma.BigButton"
+                style="@style/Widget.Robesma.BigButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="@string/setup_verify_button" />
 
             <TextView
-                style="@style/Widget.Roboesma.SectionTitle"
+                style="@style/Widget.Robesma.SectionTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
@@ -139,7 +139,7 @@
 
             <Button
                 android:id="@+id/testRobotButton"
-                style="@style/Widget.Roboesma.BigButton"
+                style="@style/Widget.Robesma.BigButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
@@ -148,7 +148,7 @@
 
         <Button
             android:id="@+id/startButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"

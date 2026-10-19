@@ -1,4 +1,4 @@
-package com.roboesma.app.net
+package com.robesma.app.net
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -53,7 +53,7 @@ class SecureStore(context: Context) {
     }
 
     private companion object {
-        const val FILE_NAME = "roboesma_secure_prefs"
+        const val FILE_NAME = "robesma_secure_prefs"
         const val KEY_BASE_URL = "base_url"
         const val KEY_TOKEN = "device_token"
         const val KEY_EMAIL = "last_email"

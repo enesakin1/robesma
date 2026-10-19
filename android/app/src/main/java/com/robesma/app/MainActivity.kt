@@ -1,4 +1,4 @@
-package com.roboesma.app
+package com.robesma.app
 
 import android.Manifest
 import android.content.Intent
@@ -18,15 +18,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.roboesma.app.databinding.ActivityMainBinding
-import com.roboesma.app.net.ApiClient
-import com.roboesma.app.net.ApiException
-import com.roboesma.app.net.CommandResult
-import com.roboesma.app.net.RobotStatus
-import com.roboesma.app.net.Room
-import com.roboesma.app.net.SecureStore
-import com.roboesma.app.voice.VoiceCommand
-import com.roboesma.app.voice.VoiceCommandParser
+import com.robesma.app.databinding.ActivityMainBinding
+import com.robesma.app.net.ApiClient
+import com.robesma.app.net.ApiException
+import com.robesma.app.net.CommandResult
+import com.robesma.app.net.RobotStatus
+import com.robesma.app.net.Room
+import com.robesma.app.net.SecureStore
+import com.robesma.app.voice.VoiceCommand
+import com.robesma.app.voice.VoiceCommandParser
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -542,7 +542,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun speak(text: String) {
         if (!ttsReady || text.isBlank()) return
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "roboesma")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "robesma")
     }
 
     private fun handleError(error: ApiException) {

@@ -61,7 +61,7 @@
 
         <Button
             android:id="@+id/micButton"
-            style="@style/Widget.Roboesma.MicButton"
+            style="@style/Widget.Robesma.MicButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -88,7 +88,7 @@
             android:textStyle="bold" />
 
         <TextView
-            style="@style/Widget.Roboesma.SectionTitle"
+            style="@style/Widget.Robesma.SectionTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
@@ -112,7 +112,7 @@
             android:orientation="vertical" />
 
         <TextView
-            style="@style/Widget.Roboesma.SectionTitle"
+            style="@style/Widget.Robesma.SectionTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
@@ -120,7 +120,7 @@
 
         <Button
             android:id="@+id/cleanAllButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -128,28 +128,28 @@
 
         <Button
             android:id="@+id/dockButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/action_dock" />
 
         <Button
             android:id="@+id/pauseButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/action_pause" />
 
         <Button
             android:id="@+id/resumeButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/action_resume" />
 
         <Button
             android:id="@+id/stopButton"
-            style="@style/Widget.Roboesma.BigButton"
+            style="@style/Widget.Robesma.BigButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/action_stop" />
@@ -162,7 +162,7 @@
 
             <Button
                 android:id="@+id/refreshButton"
-                style="@style/Widget.Roboesma.BigButton"
+                style="@style/Widget.Robesma.BigButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
@@ -171,7 +171,7 @@
 
             <Button
                 android:id="@+id/pickRoomButton"
-                style="@style/Widget.Roboesma.BigButton"
+                style="@style/Widget.Robesma.BigButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"

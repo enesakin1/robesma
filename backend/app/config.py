@@ -1,4 +1,4 @@
-"""Roboesma backend configuration.
+"""Robesma backend configuration.
 
 All secrets are supplied through environment variables. Nothing is hardcoded and
 no secret is ever returned to the Android client.
@@ -64,7 +64,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        database_path = Path(os.getenv("DATABASE_PATH", "data/roboesma.db"))
+        database_path = Path(os.getenv("DATABASE_PATH", "data/robesma.db"))
         encryption_key = os.getenv("APP_ENCRYPTION_KEY", "").strip()
         pairing_code = os.getenv("PAIRING_CODE", "").strip()
         if not encryption_key:

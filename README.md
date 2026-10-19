@@ -1,6 +1,6 @@
-# Roboesma — Türkçe Sesli Roborock Q7 Max Kontrolü
+# Robesma — Türkçe Sesli Roborock Q7 Max Kontrolü
 
-Roboesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
+Robesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
 süpürgesini büyük düğmelerle veya **Türkçe sesli komutlarla** kullanmasını sağlar.
 Seçmeli oda temizliği destekler: oda adları koda gömülü değildir, robottan/oturumdan
 keşfedilir ve kullanıcı bunlara istediği Türkçe adı verebilir.
@@ -55,7 +55,7 @@ listedan seçme ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
 ## 3. Depo yapısı
 
 ```
-roboesma/
+robesma/
   README.md                 Bu dosya
   ROADMAP.md                Yol haritası, protokoller, aşama durumu
   backend/                  FastAPI + python-roborock
@@ -65,7 +65,7 @@ roboesma/
     requirements.txt        requirements-dev.txt  pytest.ini
     Dockerfile              .env.example
   android/                  Kotlin Android uygulaması
-    app/src/main/java/com/roboesma/app/
+    app/src/main/java/com/robesma/app/
       MainActivity.kt       Ana ekran (düğmeler + ses)
       SetupActivity.kt      Kurulum sihirbazı (eşleştirme + giriş)
       net/                  ApiClient, SecureStore, modeller
@@ -104,7 +104,7 @@ sonra tekrar `false` yapın.
 1. Sunucuda `ALLOW_ADDITIONAL_PAIRING=true` yapın ve arka ucu yeniden başlatın.
 2. Yeni telefonda uygulamayı kurun, `PAIRING_CODE` ile eşleştirin.
 3. Eski jetonu geçersiz kılmak için Roborock hesabını etkilemeden, eski kayıtları
-   silmek isterseniz `data/roboesma.db` içindeki `installations` tablosunu temizleyin
+   silmek isterseniz `data/robesma.db` içindeki `installations` tablosunu temizleyin
    (ya da arka ucu sıfırlayın) ve `ALLOW_ADDITIONAL_PAIRING` değerini `false` yapın.
 
 ---
@@ -157,19 +157,19 @@ cd backend
 
 ```powershell
 cd backend
-docker build -t roboesma .
+docker build -t robesma .
 docker run --rm -p 8080:8080 `
   -e APP_ENCRYPTION_KEY="<anahtar>" `
   -e PAIRING_CODE="<kod>" `
   -e APP_ENV=production `
-  -v roboesma_data:/data roboesma
+  -v robesma_data:/data robesma
 ```
 
 ### Fly.io (önerilen barındırma)
 
 - Küçük bir `shared-cpu-1x` / 256 MB makine yeterlidir (**yaklaşık $3–7/ay**).
 - **Kalıcı volume** gerekir: SQLite veritabanı ve şifreli oturum orada tutulur
-  (`DATABASE_PATH=/data/roboesma.db`).
+  (`DATABASE_PATH=/data/robesma.db`).
 - **Tek worker** çalıştırın (`--workers 1`): komut kilidi ve oturum bellekte tutulur.
 - Sırları `fly secrets set APP_ENCRYPTION_KEY=... PAIRING_CODE=...` ile verin.
 - `PAIRING_CODE`'u telefonda bir kez kullanın; gerekmiyorsa sonra döndürün.
@@ -236,7 +236,7 @@ eklemeniz gerekir. Mevcut çıktı `app-release-unsigned.apk` olarak imzasızdı
 
 1. Android Studio'da **File → Open** deyin.
 2. Depo kökünü değil, **`android` klasörünü** seçin
-   (`C:\Users\enesakin\Desktop\roboesma\android`). Gradle ayarları orada.
+   (`C:\Users\enesakin\Desktop\robesma\android`). Gradle ayarları orada.
 3. **Settings → Build, Execution, Deployment → Build Tools → Gradle** bölümünde
    *Gradle JDK* olarak **Embedded JDK 17** (JetBrains Runtime) seçin.
 4. **Sync Project with Gradle Files** (fil düğmesi). Proje AGP 8.5.2 / Gradle 8.7

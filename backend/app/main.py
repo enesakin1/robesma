@@ -1,4 +1,4 @@
-"""FastAPI application for Roboesma.
+"""FastAPI application for Robesma.
 
 Endpoints are intentionally small and explicit. Every command maps to one
 allowlisted Roborock action in RoborockService; no user-supplied command name or
@@ -117,7 +117,7 @@ def create_app(
 
     docs_url = "/docs" if settings.environment == "development" else None
     app = FastAPI(
-        title="Roboesma",
+        title="Robesma",
         version=VERSION,
         docs_url=docs_url,
         redoc_url=None,
@@ -192,7 +192,7 @@ def create_app(
 
     @router.get("/health", dependencies=[Depends(require_installation)])
     async def health() -> dict[str, Any]:
-        return {"ok": True, "service": "roboesma", "version": VERSION}
+        return {"ok": True, "service": "robesma", "version": VERSION}
 
     @protected.post("/auth/request-code")
     async def request_code(request: Request, body: RequestCodeRequest) -> dict[str, Any]:
@@ -264,7 +264,7 @@ def create_app(
 
     @app.get("/")
     async def root() -> dict[str, Any]:
-        return {"ok": True, "service": "roboesma", "version": VERSION}
+        return {"ok": True, "service": "robesma", "version": VERSION}
 
     return app
 
