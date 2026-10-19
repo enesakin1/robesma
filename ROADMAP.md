@@ -276,6 +276,21 @@ ve düzeltildi (bkz. Aşama 7 ve değişiklik günlüğü).
 doğrulandı**. Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 
+### Aşama 8 — Ücretsiz barındırma kiti ✅
+- [x] Google Cloud **e2-micro** (ücretsiz katman) için `deploy/` kiti:
+      Docker Compose (backend + Caddy), kalıcı volume, tek worker.
+- [x] HTTPS: DuckDNS alt alan adı + Caddy otomatik Let's Encrypt; HSTS uygulama
+      ara katmanında.
+- [x] `setup.sh` (Docker, 1 GB swap, ufw 22/80/443, gizli değer üretimi, DuckDNS
+      zamanlayıcısı) ve `backup.sh` (SQLite çevrimiçi yedek).
+- [x] `X-Forwarded-For` yalnızca Caddy tarafından yazılır → hız sınırı sahte IP
+      ile atlatılamaz; backend portu dışarıya kapalı.
+- [x] Türkçe adım adım kılavuz: `deploy/KURULUM.md` (VM, güvenlik duvarı,
+      DuckDNS, jeton, güncelleme, yedek, sorun giderme, maliyet).
+
+**Kapı:** Dosyalar gözden geçirildi; gerçek VM'de çalıştırma kullanıcıya ait
+(bu ortamda Docker/GCP hesabı yok) ve "doğrulanmadı" olarak işaretlendi. ✅
+
 ---
 
 ## 6. Riskler ve azaltma
@@ -284,7 +299,7 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 |------|------|---------|
 | Roborock protokolü değişir | Kontrol bozulur | python-roborock sürümü sabitlenir; hata mesajı ve sürüm notu; hızlı güncelleme |
 | Hesap/oturum güvenliği | Hesap riski | Parola saklanmaz; şifreli oturum; HTTPS; jetonla erişim; hız sınırı |
-| Bulut barındırma maliyeti | Aylık gider | Küçük makine (~$3–7/ay), tek kullanıcı; README'de maliyet açık |
+| Bulut barındırma maliyeti | Aylık gider | e2-micro ücretsiz katman ($0); alternatif ~$2–7/ay; README'de maliyet ve bütçe uyarısı |
 | Harita/oda kimliği yok | Seçmeli temizlik yok | "Oda listesi alınamadı" + tam ev alternatifi; yeniden keşif |
 | Durum gecikmesi | Yanlış "başladı" | `accepted` / `verified` ayrımı, kısa yeniden deneme |
 | Yanlış oda eşleşmesi | Yanlış oda temizliği | Belirsizlikte tahmin yok; seçim diyaloğu |
@@ -304,6 +319,7 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 | 5 — Ses/parser | ✅ Tamam | 2026-10-19 | tr-TR SpeechRecognizer + TTS + deterministik parser; 36 Kotlin testi |
 | 6 — Entegrasyon/docs | ✅ Tamam | 2026-10-19 | Uçtan uca akış, hata durumları, Türkçe README |
 | 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
+| 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-19 | GCP e2-micro + Docker + Caddy kiti; gerçek VM'de çalıştırılmadı |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
@@ -330,3 +346,5 @@ gönderilmedi). Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 | 2026-10-19 | 3/7 | Cihaz keşfi `ROBOROCK_CONNECT_TIMEOUT` ile sınırlandı (varsayılan 30 s; komut 25 s) ve `ROBOROCK_TIMEOUT`'a eşlendi. |
 | 2026-10-19 | 6 | Uygulama zaman aşımı ayrı mesajla gösteriliyor (`TIMEOUT`), okuma zaman aşımı sunucunun en kötü durumundan büyük (75 s / 90 s). |
 | 2026-10-19 | 7 | **Canlı doğrulama (okuma):** gerçek hesapla pair → status (`Şarj oluyor`, pil 100) → rooms (segment 16–20); geçici test kurulumu silindi. |
+| 2026-10-19 | 7 | Proje **Robesma** olarak yeniden adlandırıldı: Android paketi `com.roboesma.app` → `com.robesma.app`, simge adı, Application sınıfı, backend servis adı, veritabanı ve dokümanlar; 39 + 36 test ve derleme yeniden doğrulandı. |
+| 2026-10-19 | 8 | **Ücretsiz barındırma kiti:** `deploy/docker-compose.yml` (backend + Caddy, kalıcı volume), `Caddyfile` (Let's Encrypt + `X-Forwarded-For` temizliği), `setup.sh`, `backup.sh` ve `deploy/KURULUM.md`. Gerçek VM'de çalıştırılmadı. |

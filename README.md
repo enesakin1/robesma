@@ -46,7 +46,7 @@ listedan seçme ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
 - Resmî ve kararlı bir Roborock geliştirici API'si yoktur. Protokol tersine
   mühendislikle bulunmuştur.
 - Bu yüzden **küçük bir Python arka ucu** (FastAPI + python-roborock) ev dışında
-  (Fly.io / VPS) çalışır; Android uygulaması ona HTTPS ile bağlanır.
+  (ücretsiz bulut VM / VPS) çalışır; Android uygulaması ona HTTPS ile bağlanır.
 - Evde sürekli açık bilgisayar **gerekmez**. Arka uç tek küçük makinede çalışır.
 - Ayrıntılı gerekçe ve aşamalar: [`ROADMAP.md`](ROADMAP.md).
 
@@ -64,6 +64,12 @@ robesma/
     tests/                  36 pytest testi (mock/fake)
     requirements.txt        requirements-dev.txt  pytest.ini
     Dockerfile              .env.example
+  deploy/                   Ücretsiz sunucu kiti (Google Cloud e2-micro)
+    KURULUM.md              Adım adım kurulum kılavuzu
+    docker-compose.yml      backend + caddy (HTTPS, kalıcı disk)
+    Caddyfile               Let's Encrypt + ters vekil
+    setup.sh                Tek komut kurulum (Docker, swap, ufw, DuckDNS)
+    backup.sh               Tutarlı SQLite yedeği
   android/                  Kotlin Android uygulaması
     app/src/main/java/com/robesma/app/
       MainActivity.kt       Ana ekran (düğmeler + ses)
@@ -165,23 +171,28 @@ docker run --rm -p 8080:8080 `
   -v robesma_data:/data robesma
 ```
 
-### Fly.io (önerilen barındırma)
+### Google Cloud e2-micro (ücretsiz, önerilen barındırma)
 
-- Küçük bir `shared-cpu-1x` / 256 MB makine yeterlidir (**yaklaşık $3–7/ay**).
-- **Kalıcı volume** gerekir: SQLite veritabanı ve şifreli oturum orada tutulur
-  (`DATABASE_PATH=/data/robesma.db`).
-- **Tek worker** çalıştırın (`--workers 1`): komut kilidi ve oturum bellekte tutulur.
-- Sırları `fly secrets set APP_ENCRYPTION_KEY=... PAIRING_CODE=...` ile verin.
-- `PAIRING_CODE`'u telefonda bir kez kullanın; gerekmiyorsa sonra döndürün.
-- TLS Fly tarafından sonlandırılır; HTTPS yanıtlarına `Strict-Transport-Security`
-  eklenir ve Android üretimde cleartext trafiği reddeder.
+- **e2-micro** (1 GB RAM) + **30 GB disk** ücretsiz katmanda süresiz çalışır
+  (`us-west1`, `us-central1`, `us-east1`). Evde bilgisayar gerekmez.
+- Hazır kit: [`deploy/KURULUM.md`](deploy/KURULUM.md) — VM oluşturma, DuckDNS,
+  tek komut kurulum (`deploy/setup.sh`), yedek ve sorun giderme.
+- **Kalıcı disk zorunlu**: SQLite veritabanı ve şifreli Roborock oturumu Docker
+  volume'unda tutulur (`DATABASE_PATH=/data/robesma.db`). Ücretsiz PaaS'ların
+  çoğu (ör. Render) kalıcı disk vermez; bu yüzden küçük bir VM kullanılır.
+- **Tek worker** çalıştırın (imajda varsayılan): komut kilidi ve oturum bellekte
+  tutulur.
+- HTTPS'i **Caddy** üstlenir: ücretsiz DuckDNS alan adı + otomatik Let's Encrypt
+  sertifikası. Android üretim sürümü cleartext trafiği reddeder.
+- Ücretli alternatif: Fly.io yeni hesaplarda artık ücretsiz değil (~$2–3/ay);
+  aynı Docker imajı orada da çalışır.
 
 ### Maliyet ve sürekli açık olma
 
 | Kalem | Gereksinim | Yaklaşık maliyet |
 |-------|-----------|------------------|
-| Küçük bulut makinesi | Sürekli açık, düşük trafik | $0–7/ay |
-| Kalıcı disk | Birkaç MB | ~$0–1/ay |
+| Küçük bulut makinesi | Sürekli açık, düşük trafik | **$0** (e2-micro ücretsiz) – $7/ay |
+| Kalıcı disk | 30 GB'a kadar | **$0** (ücretsiz katman) |
 | Ev içi ek bilgisayar | **Gerekmez** | — |
 
 ### Resmî olmayan protokolün riskleri
@@ -255,8 +266,8 @@ eklemeniz gerekir. Mevcut çıktı `app-release-unsigned.apk` olarak imzasızdı
   bilgisayarın yerel IP'sini yazın, örn. `http://192.168.1.16:8080`.
 - Windows Güvenlik Duvarı 8080 portunu engellerse izin verin.
 - Emülatör kullanıyorsanız adres `http://10.0.2.2:8080` olmalıdır.
-- Ev dışından/HTTPS ile kullanım için arka ucu Fly.io'ya veya bir VPS'e kurun
-  (bkz. bölüm 5); `https://...` adresini girin.
+- Ev dışından/HTTPS ile kullanım için arka ucu ücretsiz bir bulut VM'ine kurun
+  (bkz. bölüm 5 ve [`deploy/KURULUM.md`](deploy/KURULUM.md)); `https://...` adresini girin.
 
 ---
 
@@ -264,7 +275,7 @@ eklemeniz gerekir. Mevcut çıktı `app-release-unsigned.apk` olarak imzasızdı
 
 Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 
-1. **Sunucu adresi**: arka ucun HTTPS adresi (örn. `https://ornek.fly.dev`).
+1. **Sunucu adresi**: arka ucun HTTPS adresi (örn. `https://ornek.duckdns.org`).
    Yerel test için `http://10.0.2.2:8080` (yalnızca emülatör) kullanılabilir.
 2. **Eşleştirme kodu**: sunucudaki `PAIRING_CODE`. Telefon buna karşılık kendine özel
    bir jeton alır (bir daha gösterilmez).
@@ -376,7 +387,8 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   devam, durdur (yanlışlıkla robotu çalıştırmamak için gönderilmedi).
 - Komut doğrulama gecikmelerinin gerçek zamanlaması.
 - Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
-- Fly.io/Docker dağıtımı.
+- Bulut dağıtımı: `deploy/` kiti (Google Cloud e2-micro + Docker + Caddy +
+  DuckDNS) hazır, ancak gerçek bir VM'de çalıştırılıp doğrulanmadı.
 - Q7 Max dışındaki modeller.
 
 > Hiçbir otomatik test fiziksel temizlik başlatmaz. Canlı denemeler yalnızca siz

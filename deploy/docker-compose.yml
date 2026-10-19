@@ -1,0 +1,62 @@
+# Robesma - tek makine (Google Cloud e2-micro) kurulumu
+#
+#   backend  : FastAPI + python-roborock. DISARIYA PORT ACMAZ; yalnizca
+#              compose agi uzerinden Caddy erisir.
+#   caddy    : 80/443'u dinler, Let's Encrypt sertifikasini otomatik alir
+#              ve TLS'i sonlandirir.
+#
+# Gizli degerler deploy/.env dosyasindan okunur (setup.sh uretir, chmod 600).
+# Not: caddy servisine sadece DOMAIN ve ACME_EMAIL verilir; sirlar ona gitmez.
+
+name: robesma
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Konteyner icindeki kalici birim (asagidaki robesma_data).
+      DATABASE_PATH: /data/robesma.db
+      APP_ENV: production
+    volumes:
+      - robesma_data:/data
+    expose:
+      - "8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?deploy/.env icinde DOMAIN tanimli olmali}
+      ACME_EMAIL: ${ACME_EMAIL:?deploy/.env icinde ACME_EMAIL tanimli olmali}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  # SQLite veritabani + sifreli Roborock oturumu. Silinirse yeniden giris
+  # (e-posta kodu) ve yeniden eslestirme gerekir.
+  robesma_data:
+  caddy_data:
+  caddy_config:

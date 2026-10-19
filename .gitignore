@@ -12,6 +12,7 @@ data/
 *.log
 research/
 tools/
+deploy/backups/
 android/.gradle/
 android/build/
 android/app/build/

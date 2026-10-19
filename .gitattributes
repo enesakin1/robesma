@@ -1,0 +1,3 @@
+# Windows'ta calisip Linux'a kopyalanan/klonlanan betikler CRLF yuzunden
+# "bad interpreter" hatasi vermesin.
+*.sh text eol=lf
