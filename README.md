@@ -180,6 +180,11 @@ docker run --rm -p 8080:8080 `
   List, DuckDNS, SSH anahtarı, tek komut kurulum, yedek ve sorun giderme.
 - Oracle'ın Ubuntu imajları 80/443'ü `iptables` ile kapatır; `deploy/setup.sh`
   bu izinleri otomatik ekler ve kalıcı kaydeder.
+- **Gerçek VM'de doğrulandı (2026-10-20):** Ubuntu 24.04
+  (`VM.Standard.E2.1.Micro`) üzerinde `deploy/setup.sh` çalıştı;
+  `https://robesma.duckdns.org/` Let's Encrypt sertifikasıyla
+  `200 {"ok":true,...}`, korumalı uç jetonsuz `401`, backend `healthy`,
+  yalnızca 80/443 yayında, 1 GB swap etkin.
 - **Bilinçli risk:** Oracle, boşta duran Always Free makinesini geri alabilir
   (düşük CPU/ağ kullanımı 7 gün sürerse). Makine geri alınırsa ~10 dakikada
   yeniden kurulur; veriler `deploy/backup.sh` yedeğinden döner.
@@ -402,8 +407,8 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   devam, durdur (yanlışlıkla robotu çalıştırmamak için gönderilmedi).
 - Komut doğrulama gecikmelerinin gerçek zamanlaması.
 - Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
-- Bulut dağıtımı: `deploy/` kiti (Oracle Always Free / GCP + Docker + Caddy +
-  DuckDNS) hazır, ancak gerçek bir VM'de çalıştırılıp doğrulanmadı.
+- Bulut sunucusuna telefonla eşleştirme ve uçtan uca kullanım: sunucu canlı ve
+  HTTPS doğrulandı, ancak telefon eşleştirmesi henüz yapılmadı.
 - Q7 Max dışındaki modeller.
 
 > Hiçbir otomatik test fiziksel temizlik başlatmaz. Canlı denemeler yalnızca siz

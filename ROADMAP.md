@@ -290,9 +290,12 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
       ile atlatılamaz; backend portu dışarıya kapalı.
 - [x] Türkçe adım adım kılavuz: `deploy/KURULUM.md` (VM, güvenlik duvarı,
       DuckDNS, jeton, güncelleme, yedek, sorun giderme, maliyet).
+- [x] **Gerçek VM'de doğrulandı (2026-10-20):** Oracle Always Free
+      (`VM.Standard.E2.1.Micro`, Ubuntu 24.04) üzerinde kurulum çalıştı;
+      Let's Encrypt sertifikası alındı, `GET /` → `200`, korumalı uç jetonsuz
+      `401`, backend `healthy`, yalnızca 80/443 yayında, swap etkin.
 
-**Kapı:** Dosyalar gözden geçirildi; gerçek VM'de çalıştırma kullanıcıya ait
-(bu ortamda Docker/GCP hesabı yok) ve "doğrulanmadı" olarak işaretlendi. ✅
+**Kapı:** Kurulum kiti gerçek bir Oracle VM'inde uçtan uca doğrulandı. ✅
 
 ---
 
@@ -322,7 +325,7 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 | 5 — Ses/parser | ✅ Tamam | 2026-10-19 | tr-TR SpeechRecognizer + TTS + deterministik parser; 36 Kotlin testi |
 | 6 — Entegrasyon/docs | ✅ Tamam | 2026-10-19 | Uçtan uca akış, hata durumları, Türkçe README |
 | 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
-| 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-19 | Oracle Always Free ($0) + GCP alternatifi; Docker + Caddy; gerçek VM'de çalıştırılmadı |
+| 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-20 | Oracle Always Free VM'de gerçek kurulum + HTTPS doğrulandı; GCP alternatifi belgeli |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
@@ -352,3 +355,5 @@ gönderilmedi). Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 | 2026-10-19 | 7 | Proje **Robesma** olarak yeniden adlandırıldı: Android paketi `com.roboesma.app` → `com.robesma.app`, simge adı, Application sınıfı, backend servis adı, veritabanı ve dokümanlar; 39 + 36 test ve derleme yeniden doğrulandı. |
 | 2026-10-19 | 8 | **Ücretsiz barındırma kiti:** `deploy/docker-compose.yml` (backend + Caddy, kalıcı volume), `Caddyfile` (Let's Encrypt + `X-Forwarded-For` temizliği), `setup.sh`, `backup.sh` ve `deploy/KURULUM.md`. Gerçek VM'de çalıştırılmadı. |
 | 2026-10-19 | 8 | **Maliyet düzeltmesi:** GCP'de dış IPv4 ücretli ($0.005/saat ≈ $3,65/ay; ücretsiz kota 1 saat/ay). Birincil yol **Oracle Always Free** ($0, genel IP dahil) yapıldı; `setup.sh` Oracle `iptables` kısıtını otomatik açıyor; GCP kılavuzu `KURULUM-GCP.md` olarak ayrıldı. |
+| 2026-10-20 | 8 | **Gerçek VM doğrulaması:** Oracle Always Free (`VM.Standard.E2.1.Micro`, Ubuntu 24.04) üzerinde `deploy/setup.sh` çalıştırıldı. Docker 29.9.1 + Caddy 2 kuruldu; Let's Encrypt sertifikası alındı; `https://robesma.duckdns.org/` → `200 {"ok":true,"service":"robesma","version":"1.0.0"}`; korumalı uç jetonsuz `401`; backend `healthy`; yalnızca 80/443 yayında; 1 GB swap etkin; iptables 80/443 kalıcı. |
+| 2026-10-20 | 8 | Sunucuda tek kullanımlık eşleştirme kodu üretildi (koda depoda/README'de yer verilmedi). Telefonla eşleştirme, fiziksel temizlik komutları ve telefonda `tr-TR` ses tanıma hâlâ doğrulanmadı. |
