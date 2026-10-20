@@ -6,7 +6,7 @@ import com.robesma.app.net.Room
  * Deterministic Turkish intent parser. No LLM, no network, no side effects.
  *
  * Precedence is intentional:
- * dock -> battery -> full home -> stop -> pause -> resume -> status -> rooms.
+ * remap -> dock -> battery -> full home -> stop -> pause -> resume -> status -> rooms.
  * Anything not recognised becomes [VoiceCommand.Unknown]; the caller must never
  * fall back to an arbitrary action.
  */
@@ -16,6 +16,7 @@ object VoiceCommandParser {
         val text = TextNormalizer.normalize(transcript)
         if (text.isBlank()) return VoiceCommand.Unknown
 
+        if (isRemap(text)) return VoiceCommand.Remap
         if (isDock(text)) return VoiceCommand.Dock
         if (isBattery(text)) return VoiceCommand.SpeakBattery
         if (isCleanAll(text)) return VoiceCommand.CleanAll
@@ -32,6 +33,8 @@ object VoiceCommandParser {
 
     private fun isDock(text: String): Boolean = DOCK_PHRASES.any { text.contains(it) }
 
+    private fun isRemap(text: String): Boolean = REMAP_PHRASES.any { text.contains(it) }
+
     private fun isBattery(text: String): Boolean = BATTERY_WORDS.any { text.contains(it) } && !isDock(text)
 
     private fun isCleanAll(text: String): Boolean = CLEAN_ALL_PHRASES.any { text.contains(it) }
@@ -45,6 +48,28 @@ object VoiceCommandParser {
     private fun isStatus(text: String): Boolean = STATUS_PHRASES.any { text.contains(it) }
 
     private fun hasCleaningVerb(text: String): Boolean = CLEANING_VERBS.any { text.contains(it) }
+
+    private val REMAP_PHRASES = listOf(
+        "yeniden haritalandir",
+        "yeniden haritalama",
+        "yeniden harita",
+        "haritayi yeniden",
+        "haritayi yenile",
+        "haritayi guncelle",
+        "haritayi sil",
+        "haritayi sifirla",
+        "haritayi bastan",
+        "haritayi tekrar",
+        "hizli haritalandir",
+        "hizli harita",
+        "bastan haritalandir",
+        "bastan tara",
+        "tekrar haritalandir",
+        "yeniden tara",
+        "yeniden tarama",
+        "harita olustur",
+        "harita cikar",
+    )
 
     private val DOCK_PHRASES = listOf(
         "istasyon",

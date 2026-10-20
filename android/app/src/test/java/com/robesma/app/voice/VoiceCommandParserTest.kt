@@ -49,6 +49,16 @@ class VoiceCommandParserTest {
     }
 
     @Test
+    fun `remap commands`() {
+        assertEquals(VoiceCommand.Remap, parse("Yeniden haritalandır."))
+        assertEquals(VoiceCommand.Remap, parse("Haritayı sil ve yeniden tara."))
+        assertEquals(VoiceCommand.Remap, parse("Hızlı haritalandırma başlat."))
+        assertEquals(VoiceCommand.Remap, parse("Haritayı yenile."))
+        assertEquals(VoiceCommand.Remap, parse("Baştan haritalandır."))
+        assertEquals(VoiceCommand.Remap, parse("Yeniden tara."))
+    }
+
+    @Test
     fun `robotu istasyona gonder`() {
         assertEquals(VoiceCommand.Dock, parse("Robotu istasyona gönder."))
     }

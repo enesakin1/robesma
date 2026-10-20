@@ -127,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         binding.stopButton.setOnClickListener {
             runCommand(getString(R.string.message_sending)) { api.stop() }
         }
+        binding.remapButton.setOnClickListener { confirmRemap() }
         binding.refreshButton.setOnClickListener { refreshAll() }
         binding.pickRoomButton.setOnClickListener { showRoomPicker(multi = true, candidates = rooms) }
         binding.settingsButton.setOnClickListener { openSetup() }
@@ -202,6 +203,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderRooms(loaded: List<Room>) {
         binding.roomContainer.removeAllViews()
+        binding.roomsEmptyText.setText(R.string.rooms_empty)
         binding.roomsEmptyText.visibility = if (loaded.isEmpty()) View.VISIBLE else View.GONE
         if (loaded.isEmpty()) return
 
@@ -255,6 +257,7 @@ class MainActivity : AppCompatActivity() {
             binding.pauseButton,
             binding.resumeButton,
             binding.stopButton,
+            binding.remapButton,
             binding.refreshButton,
             binding.pickRoomButton,
             binding.settingsButton,
@@ -269,13 +272,20 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ commands
 
-    private fun runCommand(progress: String, call: suspend () -> CommandResult) {
+    private fun runCommand(
+        progress: String,
+        onSuccess: (() -> Unit)? = null,
+        call: suspend () -> CommandResult,
+    ) {
         if (busy) return
         lifecycleScope.launch {
             setBusy(true)
             showMessage(progress, MessageKind.INFO)
             try {
                 val result = call()
+                if (result.accepted) {
+                    onSuccess?.invoke()
+                }
                 val text = result.message.ifBlank {
                     if (result.verified) {
                         getString(R.string.message_ready)
@@ -313,6 +323,26 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(R.string.confirm_no, null)
             .setPositiveButton(R.string.confirm_yes) { _, _ ->
                 runCommand(getString(R.string.message_sending)) { api.cleanAll() }
+            }
+            .show()
+    }
+
+    private fun confirmRemap() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.confirm_remap_title)
+            .setMessage(R.string.confirm_remap_message)
+            .setNegativeButton(R.string.confirm_no, null)
+            .setPositiveButton(R.string.confirm_yes) { _, _ ->
+                runCommand(
+                    getString(R.string.message_remap_starting),
+                    onSuccess = {
+                        // The old segment ids and custom room names are no
+                        // longer valid once the map is deleted.
+                        rooms = emptyList()
+                        renderRooms(emptyList())
+                        binding.roomsEmptyText.setText(R.string.rooms_remap_in_progress)
+                    },
+                ) { api.remap() }
             }
             .show()
     }
@@ -482,6 +512,7 @@ class MainActivity : AppCompatActivity() {
         binding.heardText.text = getString(R.string.heard_format, transcript)
         when (val command = VoiceCommandParser.parse(transcript, rooms)) {
             VoiceCommand.CleanAll -> confirmCleanAll()
+            VoiceCommand.Remap -> confirmRemap()
             VoiceCommand.Dock -> runCommand(getString(R.string.message_sending)) { api.dock() }
             VoiceCommand.Pause -> runCommand(getString(R.string.message_sending)) { api.pause() }
             VoiceCommand.Resume -> runCommand(getString(R.string.message_sending)) { api.resume() }

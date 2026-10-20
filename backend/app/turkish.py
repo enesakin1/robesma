@@ -98,6 +98,7 @@ CLEANING_STATES = {1, 5, 11, 17, 18, 6301, 6302, 6303, 6304, 6305, 6306, 6307, 6
 PAUSED_STATES = {10}
 DOCKED_STATES = {8, 22, 23, 25, 100}
 RETURNING_STATES = {6, 15, 26}
+MAPPING_STATES = {29}
 
 _ERROR_TEXTS: dict[int, str] = {
     0: "Hata yok",
@@ -166,6 +167,10 @@ def is_returning(code: int | None) -> bool:
     return code in RETURNING_STATES
 
 
+def is_mapping(code: int | None) -> bool:
+    return code in MAPPING_STATES
+
+
 def is_offline(code: int | None) -> bool:
     return code == 101
 
@@ -180,6 +185,10 @@ def verification_matches(action: str, code: int | None) -> bool:
         return is_docked(code) or is_returning(code)
     if action == "stop":
         return not is_cleaning(code)
+    if action == "remap":
+        # Fast mapping can report the dedicated mapping state or a cleaning
+        # state on different firmware builds.
+        return is_mapping(code) or is_cleaning(code)
     return False
 
 
@@ -191,6 +200,7 @@ def success_message(action: str, verified: bool) -> str:
         "pause": "Duraklatma",
         "resume": "Temizliğe devam",
         "stop": "Durdurma",
+        "remap": "Yeniden haritalandırma",
     }.get(action, "Komut")
     if verified:
         return f"{action_text} komutu robota ulaştı ve durum doğrulandı."

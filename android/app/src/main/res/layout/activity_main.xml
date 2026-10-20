@@ -286,6 +286,15 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/remapButton"
+            style="@style/Widget.Robesma.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/action_remap"
+            app:icon="@drawable/ic_map" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/settingsButton"
             style="@style/Widget.Robesma.Button.Text"
             android:layout_width="match_parent"

@@ -139,6 +139,8 @@ class ApiClient(private val store: SecureStore) {
 
     suspend fun stop(): CommandResult = command("/api/v1/commands/stop")
 
+    suspend fun remap(): CommandResult = command("/api/v1/commands/remap")
+
     private suspend fun command(path: String): CommandResult =
         parseCommand(authenticated(Method.POST, path, JSONObject()))
 

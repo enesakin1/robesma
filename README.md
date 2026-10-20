@@ -28,13 +28,15 @@ keşfedilir ve kullanıcı bunlara istediği Türkçe adı verebilir.
 | 8 | "Temizliğe devam et." | Devam (`app_start`, **yalnızca duraklatılmışsa**) | Uygulandı, mock ile test edildi |
 | 9 | "Robotun durumunu söyle." | Durum + pil (TTS ile okunur) | Uygulandı, mock ile test edildi |
 | 10 | "Şarjı kaç?" | Pil yüzdesi (TTS ile okunur) | Uygulandı, mock ile test edildi |
+| 11 | "Yeniden haritalandır." / "Haritayı sil ve yeniden tara." | Mevcut haritayı sil (`del_map`) + hızlı haritalandırma (`app_start_build_map`), onay diyaloğu | Uygulandı, mock ile test edildi; fiziksel olarak denenmedi |
 
 Ek olarak: duraklatma, durum/pil yenileme, oda adı değiştirme, "Oda seç" ile
-listedan seçme ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
+listeden seçme, haritayı silip yeniden haritalandırma ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
 
-> **Önemli:** Bu ortamda Roborock hesabı/parolası ve bağlı bir Q7 Max **yoktur**.
-> Canlı giriş, gerçek oda kimlikleri ve fiziksel temizlik **test edilmemiştir**.
-> Tüm testler mock/fake cihazlarla yapılmıştır. Bkz. bölüm 10.
+> **Önemli:** Gerçek hesapla yalnızca **okuma** doğrulaması yapılmıştır (durum, pil,
+> harita ve oda listesi). Fiziksel temizlik ve harita silme/yeniden haritalandırma
+> komutları **test edilmemiştir**. Tüm otomatik testler mock/fake cihazlarla yapılır.
+> Bkz. bölüm 10.
 
 ---
 
@@ -61,7 +63,7 @@ robesma/
   backend/                  FastAPI + python-roborock
     app/                    config, errors, security, db, models,
                             turkish, roborock_service, main
-    tests/                  36 pytest testi (mock/fake)
+    tests/                  46 pytest testi (mock/fake)
     requirements.txt        requirements-dev.txt  pytest.ini
     Dockerfile              .env.example
   deploy/                   Ücretsiz sunucu kiti (Oracle Always Free)
@@ -77,7 +79,7 @@ robesma/
       SetupActivity.kt      Kurulum sihirbazı (eşleştirme + giriş)
       net/                  ApiClient, SecureStore, modeller
       voice/                TextNormalizer, RoomMatcher, VoiceCommandParser
-    app/src/test/java/...   36 Kotlin birim testi
+    app/src/test/java/...   37 Kotlin birim testi
     gradlew / gradlew.bat   Gradle wrapper (8.7)
     local.properties        (yerel, commit edilmez)
 ```
@@ -313,7 +315,8 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 - Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
   Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
 - **Tüm evi temizle** (onay ister), **Oda seç**, **Yenile**,
-  **İstasyona dön**, **Duraklat**, **Devam et**, **Durdur**, **Ayarlar**.
+  **İstasyona dön**, **Duraklat**, **Devam et**, **Durdur**,
+  **Yeniden haritalandır** (haritayı siler; onay ister), **Ayarlar**.
 - Arayüz Material 3 renk paleti ve simgeler kullanır; telefonun **açık/koyu temasına**
   uyum sağlar. Durum noktası yeşil (temizlik), sarı (duraklatıldı), kırmızı (hata),
   turkuaz (şarj/istasyonda) veya gri (çevrimdışı) olur.
@@ -331,7 +334,8 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 - **Tahmin yok:** Bir söz birden çok odaya uyarsa veya hiçbir odaya uymazsa uygulama
   seçim diyaloğu gösterir.
 - Örnekler: "salonu süpür", "mutfağı temizle lütfen", "tüm evi süpür", "şarja git",
-  "kaldığı yerden devam", "pili kaç", "robot ne yapıyor".
+  "kaldığı yerden devam", "pili kaç", "robot ne yapıyor", "yeniden haritalandır",
+  "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat".
 
 ---
 
@@ -344,6 +348,9 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 | Harita/oda yok | "Oda listesi alınamadı" + tam ev alternatifi |
 | Bilinmeyen oda | Seçim diyaloğu; asla tahminle temizlik başlatılmaz |
 | Robot meşgul / komut sürüyor | Cihaz başına kilit; "Robot şu anda meşgul" |
+| Yeniden haritalandırma sırasında robot çalışıyor | Komut gönderilmez; önce durdurup beklemesi söylenir |
+| Harita silme desteklenmiyor | Hızlı haritalandırma yine başlatılır; mesajda haritanın silinemediği belirtilir |
+| Harita silindi, haritalandırma başlamadı | `REMAP_PARTIAL`: açık uyarı + Roborock uygulamasından yeniden başlatma önerisi |
 | Zaten şarjda/istasyonda | Komut gönderilmez, "zaten istasyonda" denir |
 | Zaten duraklatılmış | "Devam et" güvenle çalışır; aksi halde reddedilir |
 | Yinelenen dokunuş | İşlem sürerken tüm düğmeler devre dışı |
@@ -363,11 +370,11 @@ tek başına "temizlik başladı" anlamına gelmez.
 ### Komutlar
 
 ```powershell
-# Arka uç (39 test)
+# Arka uç (46 test)
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (36 test)
+# Android birim testleri (37 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -375,13 +382,15 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ### Kapsam
 
-- **Arka uç (39):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
+- **Arka uç (46):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
   olması, çıkış, durum/pil, dinamik odalar, oda adı, tüm komutlar, hata eşlemesi
   (401/403/409/422/502/503/504), şifreli oturum, Q7 önceliği, belirsiz cihaz,
   oturum süresi, zaman aşımı, çevrimdışı, sınırlandırılmış cihaz keşfi
-  (`ROBOROCK_CONNECT_TIMEOUT`), olay döngüsü fabrikası (Windows Proactor regresyonu).
-- **Android (36):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
-  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (23: 10 zorunlu komut +
+  (`ROBOROCK_CONNECT_TIMEOUT`), olay döngüsü fabrikası (Windows Proactor regresyonu),
+  harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
+  harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`).
+- **Android (37):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (24: 11 zorunlu komut +
   varyantlar + hata durumları).
 
 ### Test edilen (mock/fake ile)
@@ -390,7 +399,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - Oda eşleme, çoklu oda, bilinmeyen oda, belirsiz oda.
 - Arka uç API sözleşmesi, kimlik doğrulama, hız sınırı, hata zarfları.
 - Komut katmanı: `app_segment_clean` parametreleri, `app_start`, `app_charge`,
-  `app_pause`, `app_stop`.
+  `app_pause`, `app_stop`, `del_map` + `app_start_build_map`.
+- Harita yenileme: mevcut harita kimliğiyle silme, harita yoksa yalnızca hızlı
+  haritalandırma, silme desteklenmezse devam, silme sonrası başarısızlıkta
+  `REMAP_PARTIAL`, özel oda adlarının temizlenmesi, durum 29 doğrulaması.
 - Kabul/doğrulama ayrımı, doğrulama gecikmesi, çevrimdışı, oturum süresi, meşgul robot.
 - Şifreli depolama (Fernet) ve jeton özeti.
 - Olay döngüsünün `add_reader`/`add_writer` desteklemesi (Windows'ta robot
@@ -402,6 +414,8 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - Oturum saklama/geri yükleme ve cihaz seçimi (Q7 Max, V1 protokolü).
 - Durum okuma: `Şarj oluyor`, pil `100`, istasyonda.
 - Oda listesi: gerçek segment kimlikleri (16–20) ve robotun haritasındaki adlar.
+- Q7 Max `quick_map_builder` özelliğinin desteklendiği (`True`) ve geçerli harita
+  kimliğinin (`map_flag = 0`) olduğu canlı okundu.
 
 > Bu doğrulama **hiçbir temizlik komutu göndermeden** yapıldı; yalnızca durum ve
 > oda okundu.
@@ -410,6 +424,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 - Fiziksel temizlik komutları: oda temizliği, tam ev, istasyona dön, duraklat,
   devam, durdur (yanlışlıkla robotu çalıştırmamak için gönderilmedi).
+- Fiziksel harita yenileme: `del_map` ile haritanın gerçekten silinmesi,
+  `app_start_build_map` parametreleri/gecikmesi ve yeni haritanın eskisinin yerine
+  geçmesi. Bu komutlar robotu hareket ettireceği ve haritayı sileceği için
+  denenmedi; yalnızca destek bayrağı okundu.
 - Komut doğrulama gecikmelerinin gerçek zamanlaması.
 - Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
 - Bulut sunucusuna telefonla eşleştirme ve uçtan uca kullanım: sunucu canlı ve
@@ -432,6 +450,9 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 | "Eşleştirme kapalı" | Zaten eşleştirilmiş | `ALLOW_ADDITIONAL_PAIRING=true` yapın |
 | "Robot çevrimiçi değil" | Robot kapalı/ağ yok | Robotu ve Wi-Fi'yi kontrol edin |
 | "Oda listesi alınamadı" | Harita yok | Roborock uygulamasından harita oluşturun |
+| "Yeniden haritalandır" reddedildi | Robot temizlik yapıyor/duraklatılmış/meşgul | Önce **Durdur**; robot boşta veya istasyondayken tekrar deneyin |
+| "Mevcut harita silinemedi" | Firmware `del_map` desteklemiyor | Hızlı haritalandırma yine başlar; yeni harita eskisinin yerine geçer |
+| "Harita silindi ancak..." | Silme sonrası haritalandırma başlamadı | Roborock uygulamasından hızlı haritalandırma başlatın |
 | Oda adları tuhaf görünüyor | Ad robotun kendi haritasından gelir | Oda düğmesine **uzun basıp** istediğiniz adı verin |
 | "Bu robotu bulamadı" | Birden fazla süpürge | `ROBOROCK_DEVICE_NAME` ayarlayın |
 | Oturum sık bitiyor | Roborock oturumu | Ayarlar'dan tekrar giriş yapın |

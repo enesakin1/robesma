@@ -16,6 +16,7 @@
     <string name="section_controls">Kontrol</string>
     <string name="actions_title">Diğer işlemler</string>
     <string name="rooms_empty">Henüz oda bulunamadı. “Yenile” düğmesine basın.</string>
+    <string name="rooms_remap_in_progress">Yeni harita oluşturuluyor. Harita tamamlanınca odalar burada görünecek.</string>
     <string name="room_button_rename_hint">Odaya yeni bir ad vermek için basılı tutun.</string>
 
     <string name="action_clean_room">Bu odayı temizle</string>
@@ -26,11 +27,14 @@
     <string name="action_stop">Durdur</string>
     <string name="action_refresh">Yenile</string>
     <string name="action_pick_room">Oda seç</string>
+    <string name="action_remap">Yeniden haritalandır</string>
     <string name="action_settings">Ayarlar</string>
 
     <!-- Confirmation -->
     <string name="confirm_clean_all_title">Tüm evi temizle</string>
     <string name="confirm_clean_all_message">Robot bütün evi temizleyecek. Başlatmak istiyor musunuz?</string>
+    <string name="confirm_remap_title">Haritayı sil ve yeniden tara</string>
+    <string name="confirm_remap_message">Mevcut harita ve özel oda adları silinecek. Robot hızlı haritalandırma için evi tarayacak. Devam edilsin mi?</string>
     <string name="confirm_stop_title">Temizliği durdur</string>
     <string name="confirm_stop_message">Temizlik tamamen durdurulacak. Emin misiniz?</string>
     <string name="confirm_yes">Evet, devam et</string>
@@ -57,7 +61,7 @@
     <string name="voice_permission_denied">Mikrofon izni verilmedi. Düğmeleri kullanabilirsiniz.</string>
     <string name="voice_busy">Ses tanıma meşgul. Lütfen biraz sonra tekrar deneyin.</string>
     <string name="voice_error">Ses alınamadı. Lütfen tekrar deneyin.</string>
-    <string name="voice_unknown_command">Bu komutu anlayamadım. Bir oda adı söyleyebilir veya “tüm evi temizle” diyebilirsiniz.</string>
+    <string name="voice_unknown_command">Bu komutu anlayamadım. Bir oda adı söyleyebilir, “tüm evi temizle” veya “yeniden haritalandır” diyebilirsiniz.</string>
     <string name="voice_unknown_room">Bu adı bilmiyorum. Lütfen listeden odayı seçin.</string>
     <string name="voice_ambiguous_room">Birden fazla oda olabilir. Lütfen seçin.</string>
 
@@ -72,6 +76,7 @@
     <string name="message_busy">Robot şu anda meşgul. Lütfen bekleyin.</string>
     <string name="message_generic_error">Bir sorun oluştu. Lütfen tekrar deneyin.</string>
     <string name="message_command_sent">%1$s</string>
+    <string name="message_remap_starting">Harita siliniyor ve hızlı haritalandırma başlatılıyor…</string>
 
     <!-- Speaking -->
     <string name="speak_status_format">Durum: %1$s. Pil yüzde %2$d.</string>

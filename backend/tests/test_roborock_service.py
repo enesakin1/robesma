@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 from roborock.exceptions import RoborockInvalidCredentials, RoborockTimeout
@@ -24,7 +24,7 @@ from app.turkish import (
 )
 
 
-def status(code: int, *, battery: int = 80, error: int = 0, map_present: int = 1) -> dict:
+def status(code: int, *, battery: int = 80, error: int = 0, map_present: int = 1, map_flag: int | None = 0) -> dict:
     return {
         "state_code": code,
         "state": state_name(code),
@@ -38,6 +38,7 @@ def status(code: int, *, battery: int = 80, error: int = 0, map_present: int = 1
         "error_code": error,
         "error_text": "Hata" if error else None,
         "map_present": bool(map_present),
+        "map_flag": map_flag,
         "online": True,
     }
 
@@ -156,6 +157,103 @@ async def test_stop_sends_stop_when_busy(settings: Settings) -> None:
 
 
 @pytest.mark.asyncio
+async def test_remap_deletes_current_map_then_starts_quick_mapping(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    await service._execute_locked(device, status(2, map_flag=0), "remap", [])
+
+    assert service._send.await_args_list == [
+        call(device, RoborockCommand.DEL_MAP, params=[0]),
+        call(device, RoborockCommand.APP_START_BUILD_MAP),
+    ]
+    service._verify.assert_awaited_once_with(device, "remap")
+
+
+@pytest.mark.asyncio
+async def test_remap_without_a_saved_map_only_starts_quick_mapping(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    await service._execute_locked(device, status(3, map_present=0, map_flag=None), "remap", [])
+
+    service._send.assert_awaited_once_with(device, RoborockCommand.APP_START_BUILD_MAP)
+
+
+@pytest.mark.asyncio
+async def test_remap_skips_delete_for_an_unsaved_map(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    await service._execute_locked(device, status(3, map_present=1, map_flag=None), "remap", [])
+
+    service._send.assert_awaited_once_with(device, RoborockCommand.APP_START_BUILD_MAP)
+
+
+@pytest.mark.asyncio
+async def test_remap_clears_custom_room_names(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+    service._db.delete_room_names = AsyncMock()
+
+    await service._execute_locked(device, status(3, map_flag=0), "remap", [])
+
+    service._db.delete_room_names.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_remap_is_rejected_while_cleaning(settings: Settings) -> None:
+    service = make_service(settings)
+    service._send = AsyncMock()
+
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(object(), status(5), "remap", [])
+
+    assert error.value.code == "DEVICE_BUSY"
+    service._send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_remap_continues_when_map_deletion_is_unsupported(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock(
+        side_effect=[AppError("UNSUPPORTED_COMMAND", "desteklenmiyor", 422), None],
+    )
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    result = await service._execute_locked(device, status(3, map_flag=0), "remap", [])
+
+    assert service._send.await_args_list[-1] == call(device, RoborockCommand.APP_START_BUILD_MAP)
+    assert "silinemedi" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_remap_reports_partial_failure_when_quick_mapping_fails_after_delete(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock(
+        side_effect=[None, AppError("COMMAND_REJECTED", "reddedildi", 502)],
+    )
+    service._verify = AsyncMock()
+
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(device, status(3, map_flag=0), "remap", [])
+
+    assert error.value.code == "REMAP_PARTIAL"
+    assert "harita silindi" in error.value.message.lower()
+    service._verify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_clean_while_paused_is_rejected(settings: Settings) -> None:
     service = make_service(settings)
     service._send = AsyncMock()
@@ -203,6 +301,9 @@ def test_verification_state_families() -> None:
     assert verification_matches("dock", 3) is False
     assert verification_matches("stop", 3) is True
     assert verification_matches("stop", 5) is False
+    assert verification_matches("remap", 29) is True
+    assert verification_matches("remap", 5) is True
+    assert verification_matches("remap", 3) is False
 
 
 def test_turkish_state_labels() -> None:

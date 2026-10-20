@@ -8,6 +8,8 @@ Verified against python-roborock 7.13.0:
 - selective clean: APP_SEGMENT_CLEAN params=[{"segments": [...], "repeat": 1}]
 - full clean: APP_START, dock: APP_CHARGE, pause: APP_PAUSE, stop: APP_STOP
 - resume: APP_START, only when the robot is paused
+- remap: DEL_MAP with the current map_flag, then APP_START_BUILD_MAP
+  (quick map builder; destructive, physically unverified)
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ from .turkish import (
     error_text,
     is_cleaning,
     is_docked,
+    is_mapping,
     is_offline,
     is_paused,
     is_returning,
@@ -487,6 +490,7 @@ class RoborockService:
             "error_code": error_code,
             "error_text": error_text(error_code),
             "map_present": bool(status.map_present),
+            "map_flag": status.current_map,
             "online": online,
         }
 
@@ -566,7 +570,7 @@ class RoborockService:
 
     # ------------------------------------------------------------------ commands
     async def execute(self, action: str, segment_ids: list[int] | None = None) -> dict[str, Any]:
-        allowed = {"clean_rooms", "clean_all", "dock", "pause", "resume", "stop"}
+        allowed = {"clean_rooms", "clean_all", "dock", "pause", "resume", "stop", "remap"}
         if action not in allowed:
             raise unsupported_command()
 
@@ -625,6 +629,9 @@ class RoborockService:
             await self._send(device, RoborockCommand.APP_STOP)
             return await self._verify(device, action)
 
+        if action == "remap":
+            return await self._remap(device, status)
+
         # Starting a new cleaning job.
         if status["error_code"]:
             raise invalid_state(f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin.")
@@ -654,6 +661,74 @@ class RoborockService:
             return await self._verify(device, action)
 
         raise unsupported_command()
+
+    async def _remap(self, device: RoborockDevice, status: dict[str, Any]) -> dict[str, Any]:
+        """Delete the stored map (best effort) and start a quick mapping run.
+
+        ``del_map`` is the command Valetudo uses to delete a saved map slot;
+        the parameter is the current ``map_flag``. ``app_start_build_map`` is
+        the Q7 Max quick-map-builder command. Both are reverse engineered, so
+        deletion is treated as best effort and the command is never sent while
+        the robot is busy.
+        """
+        state_code = status["state_code"]
+        if status["error_code"]:
+            raise invalid_state(f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin.")
+        if is_paused(state_code):
+            raise invalid_state("Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin.")
+        if is_mapping(state_code):
+            raise device_busy("Robot zaten harita oluşturuyor. Bitmesini bekleyin.")
+        if is_cleaning(state_code) or is_returning(state_code) or state_code in {4, 7, 15, 16, 32}:
+            raise device_busy(
+                "Haritayı yenilemek için robotun boşta veya istasyonda olması gerekir. "
+                "Önce temizliği durdurun ve robotun durmasını bekleyin."
+            )
+
+        map_flag = status.get("map_flag")
+        map_deleted = False
+        delete_rejected = False
+        if status.get("map_present") and isinstance(map_flag, int):
+            try:
+                # Valetudo sends del_map with [mapSlotId]; map_flag is the
+                # current saved map identifier from the status payload.
+                await self._send(device, RoborockCommand.DEL_MAP, params=[map_flag])
+                map_deleted = True
+            except AppError as exc:
+                if exc.code != "UNSUPPORTED_COMMAND":
+                    raise
+                _LOGGER.info("del_map is not supported; starting quick mapping without deletion")
+                delete_rejected = True
+
+        try:
+            await self._send(device, RoborockCommand.APP_START_BUILD_MAP)
+        except AppError as exc:
+            if not map_deleted:
+                raise
+            await self._forget_room_names()
+            if exc.code in {"AUTH_EXPIRED", "ROBOROCK_LOGIN_REQUIRED"}:
+                raise
+            raise AppError(
+                "REMAP_PARTIAL",
+                "Mevcut harita silindi ancak hızlı haritalandırma başlatılamadı. "
+                "Lütfen Roborock uygulamasından yeniden haritalandırın.",
+                502,
+            ) from exc
+
+        await self._forget_room_names()
+        result = await self._verify(device, "remap")
+        if delete_rejected:
+            result["message"] = (
+                "Mevcut harita silinemedi; hızlı haritalandırma yine de başlatıldı. "
+                + success_message("remap", bool(result["verified"]))
+            )
+        return result
+
+    async def _forget_room_names(self) -> None:
+        """Drop custom names: a new map will have new segment ids."""
+        try:
+            await self._db.delete_room_names()
+        except Exception:  # noqa: BLE001 - never fail a started remap on local cleanup
+            _LOGGER.warning("Could not clear custom room names after remap")
 
     async def _send(self, device: RoborockDevice, command: RoborockCommand, params: Any = None) -> None:
         if device.v1_properties is None:

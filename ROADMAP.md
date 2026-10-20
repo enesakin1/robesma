@@ -3,7 +3,7 @@
 > Bu dosya projenin tek doğruluk kaynağıdır (single source of truth). Her aşama sonunda
 > **Aşama Durumu**, **Doğrulama Notları** ve **Değişiklik Günlüğü** bölümleri güncellenir.
 
-Son güncelleme: 2026-10-19
+Son güncelleme: 2026-10-20
 
 ---
 
@@ -26,6 +26,7 @@ Desteklenen komutlar:
 | 8 | "Temizliğe devam et" | Duraklatılmış temizliği sürdür |
 | 9 | "Robotun durumunu söyle" | Durum + pil bildirimi |
 | 10 | "Şarjı kaç?" | Pil yüzdesi bildirimi |
+| 11 | "Yeniden haritalandır" / "Haritayı sil ve yeniden tara" | Haritayı sil + hızlı haritalandırma (onaylı) |
 
 Oda adları koda gömülmez. Segment kimlikleri cihazdan/oturumdan keşfedilir; kullanıcı
 bunlara Türkçe kolay adlar atar. Her komutta "gönderildi" ile "doğrulandı" ayrılır.
@@ -297,6 +298,27 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 
 **Kapı:** Kurulum kiti gerçek bir Oracle VM'inde uçtan uca doğrulandı. ✅
 
+### Aşama 9 — Haritayı sil ve yeniden haritalandır ✅
+- [x] Arka uç `POST /api/v1/commands/remap`: `del_map` (`map_flag`) → `app_start_build_map`.
+- [x] Güvenlik kapıları: hata, duraklatma, temizlik, istasyona dönüş veya haritalama
+      sırasında komut gönderilmez; robot boşta/istasyonda olmalı.
+- [x] Harita yoksa yalnızca hızlı haritalandırma; `del_map` desteklenmezse devam;
+      silme başarılı olup haritalandırma başlamazsa `REMAP_PARTIAL` uyarısı.
+- [x] Yeni harita için özel oda adları temizlenir; durum 29 (harita oluşturuyor)
+      veya temizlik durumu ile doğrulama.
+- [x] Android: "Kontrol" altında **Yeniden haritalandır** düğmesi + onay diyaloğu;
+      eski oda düğmeleri temizlenir ve "yeni harita oluşturuluyor" notu gösterilir.
+- [x] Sesli komutlar: "yeniden haritalandır", "haritayı sil ve yeniden tara",
+      "haritayı yenile", "hızlı haritalandırma başlat", "yeniden tara" vb.
+- [x] Testler: 7 arka uç testi + 1 Kotlin parser testi; `pytest` 46, Gradle 37,
+      lint 0 hata, `assembleDebug` başarılı.
+- [x] Canlı **okuma**: Q7 Max `quick_map_builder = True`, geçerli `map_flag = 0`.
+
+**Kapı:** Komut yolu ve arayüz mock/derleme ile doğrulandı. Fiziksel harita silme ve
+haritalandırma, robotu hareket ettireceği ve haritayı sileceği için **gönderilmedi**.
+**Doğrulanmadı:** `del_map` parametresinin ve `app_start_build_map` davranışının
+gerçek cihazdaki sonucu, yeni haritanın eskisinin yerine geçme biçimi.
+
 ---
 
 ## 6. Riskler ve azaltma
@@ -310,6 +332,8 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 | Durum gecikmesi | Yanlış "başladı" | `accepted` / `verified` ayrımı, kısa yeniden deneme |
 | Yanlış oda eşleşmesi | Yanlış oda temizliği | Belirsizlikte tahmin yok; seçim diyaloğu |
 | Fiziksel test yok | Bilinmeyen uyumluluk | Mock testler; README'de açık "doğrulanmadı" listesi |
+| Harita silme geri alınamaz | Harita ve özel oda adları kaybolur | Onay diyaloğu; yalnızca boşta/istasyonda izin; özel adlar temizlenir; kısmi hata uyarısı |
+| `del_map` / `build_map` firmware desteği | Komut reddi veya eksik harita | `quick_map_builder` bayrağı; silme desteklenmezse haritalandırmaya devam; açık mesaj |
 
 ---
 
@@ -326,11 +350,14 @@ telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
 | 6 — Entegrasyon/docs | ✅ Tamam | 2026-10-19 | Uçtan uca akış, hata durumları, Türkçe README |
 | 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
 | 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-20 | Oracle Always Free VM'de gerçek kurulum + HTTPS doğrulandı; GCP alternatifi belgeli |
+| 9 — Harita yenileme | ✅ Tamam | 2026-10-20 | `del_map` + `app_start_build_map`; düğme + sesli komut + onay; mock test; fiziksel denenmedi |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
-gönderilmedi). Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve telefonda
-`tr-TR` ses tanıma **doğrulanmamıştır**. Hiçbir otomatik test fiziksel temizlik başlatmaz.
+gönderilmedi). Q7 Max'in `quick_map_builder` özelliği ve `map_flag = 0` de okundu.
+Fiziksel temizlik komutları, fiziksel harita silme/yeniden haritalandırma, komut
+doğrulama zamanlamaları ve telefonda `tr-TR` ses tanıma **doğrulanmamıştır**.
+Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 
 ---
 
@@ -360,3 +387,4 @@ gönderilmedi). Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 | 2026-10-20 | 8 | **DuckDNS otomatik güncelleyici** kuruldu: token yalnızca sunucuda `/etc/duckdns.conf` (chmod 600), systemd timer 5 dakikada bir çalışıyor; ilk güncelleme `OK`, A kaydı doğru IP'de. |
 | 2026-10-20 | 4 | **minSdk 26 → 23** (Android 6.0): kodda API 26+ çağrısı yok; güvenli depolama (`EncryptedSharedPreferences`/Keystore) API 23'ten itibaren çalıştığı için bu, özellik kaybı olmadan inilebilecek en düşük sürüm. Derleme, 36 birim testi ve lint (NewApi yok) yeşil; birleşik manifestte `minSdkVersion=23` doğrulandı. |
 | 2026-10-20 | 4 | **Arayüz yenilemesi:** tam Material 3 renk paleti (açık + koyu tema), vektör simgeler, renkli durum noktası ve pil çubuğu, bilgi/başarı/hata simgeli mesajlar, "Temizlik" ve "Kontrol" olarak gruplanmış düğmeler, kart tabanlı kurulum ekranı; "İstasyona dön" ve "Durdur" etiketleri tek satıra indirildi. Emülatörde (Pixel 8, API 35) açık/koyu temada gerçek durum ve oda verisiyle görsel doğrulandı; 36 birim testi ve lint yeşil. |
+| 2026-10-20 | 9 | **Harita yenileme:** `POST /api/v1/commands/remap` (`del_map` + `app_start_build_map`), "Kontrol" altında **Yeniden haritalandır** düğmesi ve onay diyaloğu; "yeniden haritalandır", "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat" vb. sesli komutlar. Fiziksel komut gönderilmedi; canlı okumada `quick_map_builder=True`, `map_flag=0` doğrulandı. pytest 46, Gradle 37, lint 0 hata, `assembleDebug` başarılı. |

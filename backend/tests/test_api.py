@@ -60,6 +60,7 @@ def test_clean_all_dock_pause_resume_stop(
         ("/api/v1/commands/pause", "pause"),
         ("/api/v1/commands/resume", "resume"),
         ("/api/v1/commands/stop", "stop"),
+        ("/api/v1/commands/remap", "remap"),
     ]:
         response = client.post(path, headers=auth_headers)
         assert response.status_code == 200, path

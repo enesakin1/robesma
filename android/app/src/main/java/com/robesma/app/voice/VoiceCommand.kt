@@ -8,6 +8,7 @@ import com.robesma.app.net.Room
  */
 sealed interface VoiceCommand {
     data object CleanAll : VoiceCommand
+    data object Remap : VoiceCommand
     data object Dock : VoiceCommand
     data object Pause : VoiceCommand
     data object Resume : VoiceCommand

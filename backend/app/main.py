@@ -259,6 +259,10 @@ def create_app(
     async def stop() -> dict[str, Any]:
         return await robot_service.execute("stop")
 
+    @protected.post("/commands/remap", response_model=CommandOut)
+    async def remap() -> dict[str, Any]:
+        return await robot_service.execute("remap")
+
     router.include_router(protected)
     app.include_router(router)
 
