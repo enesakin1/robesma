@@ -4,6 +4,7 @@
 
     <!-- Main screen -->
     <string name="main_title">Robot Süpürge</string>
+    <string name="main_subtitle">Sesle veya tek dokunuşla kontrol edin.</string>
     <string name="status_loading">Durum alınıyor…</string>
     <string name="battery_unknown">Pil: —</string>
     <string name="battery_format">Pil: %1$d%%</string>
@@ -11,16 +12,18 @@
     <string name="speak_hint">Ne yapmamı istersin? Örneğin: “Salonu temizle.”</string>
     <string name="heard_format">Duyduğum: “%1$s”</string>
     <string name="rooms_title">Odalar</string>
+    <string name="section_cleaning">Temizlik</string>
+    <string name="section_controls">Kontrol</string>
     <string name="actions_title">Diğer işlemler</string>
     <string name="rooms_empty">Henüz oda bulunamadı. “Yenile” düğmesine basın.</string>
     <string name="room_button_rename_hint">Odaya yeni bir ad vermek için basılı tutun.</string>
 
     <string name="action_clean_room">Bu odayı temizle</string>
     <string name="action_clean_all">Tüm evi temizle</string>
-    <string name="action_dock">İstasyona gönder</string>
+    <string name="action_dock">İstasyona dön</string>
     <string name="action_pause">Duraklat</string>
     <string name="action_resume">Devam et</string>
-    <string name="action_stop">Temizliği durdur</string>
+    <string name="action_stop">Durdur</string>
     <string name="action_refresh">Yenile</string>
     <string name="action_pick_room">Oda seç</string>
     <string name="action_settings">Ayarlar</string>
@@ -103,8 +106,6 @@
     <string name="setup_error_missing_fields">Lütfen tüm alanları doldurun.</string>
 
     <!-- Accessibility -->
-    <string name="cd_status_card">Robotun durumu ve pil bilgisi</string>
     <string name="cd_mic_button">Sesli komut vermek için basın</string>
     <string name="cd_room_button">%1$s odasını temizle</string>
-    <string name="cd_battery">Pil durumu</string>
 </resources>

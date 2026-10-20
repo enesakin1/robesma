@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 roller - koyu tema -->
+    <color name="md_primary">#8FD0E5</color>
+    <color name="md_on_primary">#003441</color>
+    <color name="md_primary_container">#0B4557</color>
+    <color name="md_on_primary_container">#CDEAF5</color>
+
+    <color name="md_secondary">#7FD0E4</color>
+    <color name="md_on_secondary">#00343F</color>
+    <color name="md_secondary_container">#0E4553</color>
+    <color name="md_on_secondary_container">#CDEAF5</color>
+
+    <color name="md_tertiary">#8FD8B0</color>
+    <color name="md_on_tertiary">#003820</color>
+    <color name="md_tertiary_container">#0E4A30</color>
+    <color name="md_on_tertiary_container">#CDEBD9</color>
+
+    <color name="md_surface">#0B171D</color>
+    <color name="md_card">#142229</color>
+    <color name="md_surface_variant">#22343D</color>
+    <color name="md_on_surface">#E1EBF0</color>
+    <color name="md_on_surface_variant">#B4C5CD</color>
+    <color name="md_outline">#82959E</color>
+    <color name="md_outline_variant">#33474F</color>
+
+    <color name="md_error">#FFB4AB</color>
+    <color name="md_on_error">#690005</color>
+    <color name="md_error_container">#93000A</color>
+    <color name="md_on_error_container">#FFDAD6</color>
+
+    <color name="message_info">#9AD6EA</color>
+    <color name="message_success">#8FDFAD</color>
+    <color name="message_error">#FFB4AB</color>
+
+    <color name="status_idle">#9FB0B9</color>
+    <color name="status_running">#8FDFAD</color>
+    <color name="status_paused">#F2C46D</color>
+    <color name="status_charging">#7FD0E4</color>
+    <color name="status_error">#FFB4AB</color>
+    <color name="status_offline">#7E8A90</color>
+</resources>

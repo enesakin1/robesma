@@ -3,6 +3,7 @@ package com.robesma.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -175,11 +176,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderStatus(status: RobotStatus) {
         binding.statusText.text = status.stateText
-        binding.batteryText.text = status.battery?.let { getString(R.string.battery_format, it) }
+        val battery = status.battery
+        binding.batteryText.text = battery?.let { getString(R.string.battery_format, it) }
             ?: getString(R.string.battery_unknown)
+        binding.batteryProgress.visibility = if (battery == null) View.GONE else View.VISIBLE
+        if (battery != null) {
+            binding.batteryProgress.setProgressCompat(battery, true)
+        }
+        binding.statusDot.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, statusColorRes(status)),
+        )
         if (status.errorText != null) {
             showMessage(status.errorText, MessageKind.ERROR)
         }
+    }
+
+    private fun statusColorRes(status: RobotStatus): Int = when {
+        !status.online -> R.color.status_offline
+        status.errorText != null -> R.color.status_error
+        status.cleaning -> R.color.status_running
+        status.paused -> R.color.status_paused
+        status.docked -> R.color.status_charging
+        else -> R.color.status_idle
     }
 
     private fun renderRooms(loaded: List<Room>) {
@@ -562,16 +580,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMessage(text: String, kind: MessageKind) {
         binding.messageText.text = text
-        binding.messageText.setTextColor(
-            ContextCompat.getColor(
-                this,
-                when (kind) {
-                    MessageKind.INFO -> R.color.message_info
-                    MessageKind.SUCCESS -> R.color.message_success
-                    MessageKind.ERROR -> R.color.message_error
-                },
-            ),
-        )
+        val colorRes = when (kind) {
+            MessageKind.INFO -> R.color.message_info
+            MessageKind.SUCCESS -> R.color.message_success
+            MessageKind.ERROR -> R.color.message_error
+        }
+        val iconRes = when (kind) {
+            MessageKind.INFO -> R.drawable.ic_info
+            MessageKind.SUCCESS -> R.drawable.ic_check_circle
+            MessageKind.ERROR -> R.drawable.ic_error
+        }
+        val color = ContextCompat.getColor(this, colorRes)
+        binding.messageText.setTextColor(color)
+        binding.messageIcon.setImageResource(iconRes)
+        binding.messageIcon.imageTintList = ColorStateList.valueOf(color)
         if (kind == MessageKind.ERROR) {
             binding.messageText.announceForAccessibility(text)
         }

@@ -308,12 +308,15 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 
 ### Ana ekran
 
-- Üstte **durum** ve **pil**.
+- Üstte renkli durum noktası, **durum**, **pil yüzdesi ve pil çubuğu**.
 - Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`).
 - Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
   Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
-- **Tüm evi temizle** (onay ister), **İstasyona gönder**, **Duraklat**, **Devam et**,
-  **Temizliği durdur**, **Yenile**, **Oda seç**, **Ayarlar**.
+- **Tüm evi temizle** (onay ister), **Oda seç**, **Yenile**,
+  **İstasyona dön**, **Duraklat**, **Devam et**, **Durdur**, **Ayarlar**.
+- Arayüz Material 3 renk paleti ve simgeler kullanır; telefonun **açık/koyu temasına**
+  uyum sağlar. Durum noktası yeşil (temizlik), sarı (duraklatıldı), kırmızı (hata),
+  turkuaz (şarj/istasyonda) veya gri (çevrimdışı) olur.
 
 ---
 

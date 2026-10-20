@@ -1,13 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0F3D5C</color>
-    <color name="brand_primary">#0F3D5C</color>
-    <color name="brand_primary_dark">#0A2A40</color>
-    <color name="brand_accent">#1E88A8</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="text_primary">#10222E</color>
-    <color name="text_secondary">#4A5A66</color>
-    <color name="message_info">#0F3D5C</color>
+
+    <!-- Material 3 roller - acik tema -->
+    <color name="md_primary">#0F4C63</color>
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#C9E8F2</color>
+    <color name="md_on_primary_container">#05202B</color>
+
+    <color name="md_secondary">#1E7F94</color>
+    <color name="md_on_secondary">#FFFFFF</color>
+    <color name="md_secondary_container">#CBEAF2</color>
+    <color name="md_on_secondary_container">#05262E</color>
+
+    <color name="md_tertiary">#2E6B4F</color>
+    <color name="md_on_tertiary">#FFFFFF</color>
+    <color name="md_tertiary_container">#CDEBD9</color>
+    <color name="md_on_tertiary_container">#062417</color>
+
+    <color name="md_surface">#F7FAFC</color>
+    <color name="md_card">#FFFFFF</color>
+    <color name="md_surface_variant">#DCE7EC</color>
+    <color name="md_on_surface">#0F1E26</color>
+    <color name="md_on_surface_variant">#41535C</color>
+    <color name="md_outline">#6F838D</color>
+    <color name="md_outline_variant">#C2D2D9</color>
+
+    <color name="md_error">#B3261E</color>
+    <color name="md_on_error">#FFFFFF</color>
+    <color name="md_error_container">#F9DEDC</color>
+    <color name="md_on_error_container">#410E0B</color>
+
+    <!-- Mesaj ve durum renkleri -->
+    <color name="message_info">#0B5D7A</color>
     <color name="message_success">#1B6E3C</color>
-    <color name="message_error">#B00020</color>
+    <color name="message_error">#B3261E</color>
+
+    <color name="status_idle">#5B6F7A</color>
+    <color name="status_running">#1B6E3C</color>
+    <color name="status_paused">#8A5A00</color>
+    <color name="status_charging">#1E7F94</color>
+    <color name="status_error">#B3261E</color>
+    <color name="status_offline">#8A8F93</color>
 </resources>

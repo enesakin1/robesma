@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gezinme cubugu ikonlari yalnizca API 27+ uzerinde koyu yapilabilir. -->
+    <style name="Theme.Robesma" parent="Theme.Robesma.Base">
+        <item name="android:navigationBarColor">@color/md_surface</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
+    </style>
+</resources>
