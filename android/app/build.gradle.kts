@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.robesma.app"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"

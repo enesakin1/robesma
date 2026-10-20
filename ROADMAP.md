@@ -234,7 +234,7 @@ robotun "çevrimdışı" görünmesine yol açan olay döngüsü hatası bu sır
 ve düzeltildi (bkz. Aşama 7 ve değişiklik günlüğü).
 
 ### Aşama 4 — Android projesi ve Türkçe arayüz ✅
-- [x] Gradle/Kotlin projesi; minSdk 26, targetSdk 34 (Android Studio 2024.1.1 / AGP 8.5.2 uyumlu).
+- [x] Gradle/Kotlin projesi; minSdk 23, targetSdk 34 (Android Studio 2024.1.1 / AGP 8.5.2 uyumlu).
 - [x] Büyük "Konuş", dinamik oda düğmeleri, tam ev/dock/duraklat/devam.
 - [x] Durum + pil kartı; bağlantı/hata mesajları; onay diyalogları.
 - [x] Oda adı düzenleme; jetonun güvenli saklanması (Keystore).
@@ -357,3 +357,5 @@ gönderilmedi). Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
 | 2026-10-19 | 8 | **Maliyet düzeltmesi:** GCP'de dış IPv4 ücretli ($0.005/saat ≈ $3,65/ay; ücretsiz kota 1 saat/ay). Birincil yol **Oracle Always Free** ($0, genel IP dahil) yapıldı; `setup.sh` Oracle `iptables` kısıtını otomatik açıyor; GCP kılavuzu `KURULUM-GCP.md` olarak ayrıldı. |
 | 2026-10-20 | 8 | **Gerçek VM doğrulaması:** Oracle Always Free (`VM.Standard.E2.1.Micro`, Ubuntu 24.04) üzerinde `deploy/setup.sh` çalıştırıldı. Docker 29.9.1 + Caddy 2 kuruldu; Let's Encrypt sertifikası alındı; `https://robesma.duckdns.org/` → `200 {"ok":true,"service":"robesma","version":"1.0.0"}`; korumalı uç jetonsuz `401`; backend `healthy`; yalnızca 80/443 yayında; 1 GB swap etkin; iptables 80/443 kalıcı. |
 | 2026-10-20 | 8 | Sunucuda tek kullanımlık eşleştirme kodu üretildi (koda depoda/README'de yer verilmedi). Telefonla eşleştirme, fiziksel temizlik komutları ve telefonda `tr-TR` ses tanıma hâlâ doğrulanmadı. |
+| 2026-10-20 | 8 | **DuckDNS otomatik güncelleyici** kuruldu: token yalnızca sunucuda `/etc/duckdns.conf` (chmod 600), systemd timer 5 dakikada bir çalışıyor; ilk güncelleme `OK`, A kaydı doğru IP'de. |
+| 2026-10-20 | 4 | **minSdk 26 → 23** (Android 6.0): kodda API 26+ çağrısı yok; güvenli depolama (`EncryptedSharedPreferences`/Keystore) API 23'ten itibaren çalıştığı için bu, özellik kaybı olmadan inilebilecek en düşük sürüm. Derleme, 36 birim testi ve lint (NewApi yok) yeşil; birleşik manifestte `minSdkVersion=23` doğrulandı. |

@@ -231,7 +231,9 @@ docker run --rm -p 8080:8080 `
 
 Gereksinim: **Android SDK** (platform 34, build-tools), **JDK 17**.
 Proje, Android Studio **2024.1.1 (Koala)** ile uyumlu olacak şekilde AGP **8.5.2**,
-compileSdk/targetSdk **34** kullanır.
+compileSdk/targetSdk **34** kullanır. Desteklenen en düşük sürüm **Android 6.0
+(API 23)**; güvenli jeton saklama (`EncryptedSharedPreferences`/Keystore) bu
+sürümden itibaren çalışır.
 
 ```powershell
 cd android
