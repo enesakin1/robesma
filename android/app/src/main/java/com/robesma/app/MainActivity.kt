@@ -67,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     private var refreshing = false
     private var recognizerUsesGoogle = false
     private var forceDefaultRecognizer = false
+    private var noMatchAttempts = 0
     private var pendingListenStart: Runnable? = null
     private var listenTimeout: Runnable? = null
     private var lastPartialTranscript: String? = null
@@ -689,6 +690,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun recreateRecognizerWithDefault() {
         forceDefaultRecognizer = true
+        noMatchAttempts = 0
         recognizer?.destroy()
         recognizer = null
         recognizerUsesGoogle = false
@@ -884,6 +886,7 @@ class MainActivity : AppCompatActivity() {
                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             ) {
                 if (partial != null) {
+                    noMatchAttempts = 0
                     finishListening()
                     handleTranscript(partial)
                     return
@@ -895,8 +898,23 @@ class MainActivity : AppCompatActivity() {
                 if (recognizerUsesGoogle) {
                     recreateRecognizerWithDefault()
                 } else {
+                    noMatchAttempts = 0
                     recognizer?.destroy()
                     recognizer = null
+                }
+            } else if (recognizerUsesGoogle && !forceDefaultRecognizer) {
+                when (error) {
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                    SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+                    -> recreateRecognizerWithDefault()
+
+                    SpeechRecognizer.ERROR_NO_MATCH -> {
+                        noMatchAttempts += 1
+                        // If the full Google recogniser repeatedly hears
+                        // nothing, the phone's default service may handle
+                        // this microphone/language better.
+                        if (noMatchAttempts >= 2) recreateRecognizerWithDefault()
+                    }
                 }
             }
             val message = when (error) {
@@ -944,6 +962,7 @@ class MainActivity : AppCompatActivity() {
                 showMessage(getString(R.string.voice_no_match), MessageKind.ERROR)
                 return
             }
+            noMatchAttempts = 0
             handleTranscript(transcript)
         }
 

@@ -339,9 +339,10 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 - Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`). Dinlerken üstteki Lottie dalgası
   ses seviyesiyle yükselir; **düğme sabit kalır**, büyüyüp küçülmez. Algılanan cümle
   alttaki kartta canlı olarak görünür. "Dinliyorum…" / "Anlaşılıyor…" durumları
-  yazıyla da belirtilir. Telefonda Google ses tanıma servisi varsa uygulama onu
-  tercih eder; tanıyıcı yalnızca kısmi sonuç döndürüp `ERROR_NO_MATCH` verirse son
-  kısmi cümle komut olarak değerlendirilir.
+  yazıyla da belirtilir. Telefonda tam Google ses tanıma servisi varsa uygulama
+  onu tercih eder; iki kez `ERROR_NO_MATCH` veya dil desteklenmiyor hatası
+  alınırsa varsayılan tanıyıcıya döner. Tanıyıcı yalnızca kısmi sonuç döndürüp
+  `ERROR_NO_MATCH` verirse son kısmi cümle komut olarak değerlendirilir.
 - Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
   Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
 - **Tüm evi temizle** (onay ister), **Oda seç**, **Yenile**,

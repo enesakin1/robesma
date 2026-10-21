@@ -365,9 +365,10 @@ sonuçlar henüz doğrulanmadı; fiziksel komut gönderilmedi.
       beklerken string veriliyordu) ve gereksiz `EXTRA_LANGUAGE_PREFERENCE`
       çıkarıldı; `EXTRA_LANGUAGE=tr-TR`, `EXTRA_CALLING_PACKAGE` ve daha uzun
       sessizlik süreleri eklendi.
-- [x] Telefonda Google konuşma tanıma servisi varsa `SpeechRecognizer` o servise
-      bağlanacak şekilde seçilir; OEM tanıyıcı `ERROR_NO_MATCH` döndürürse
-      varsayılan tanıyıcıya dönülür. Android 11+ için manifest `<queries>` eklendi.
+- [x] Telefonda tam Google konuşma tanıma servisi varsa `SpeechRecognizer` o
+      servise bağlanacak şekilde seçilir; iki kez `ERROR_NO_MATCH` veya dil
+      desteklenmiyor hatası alınırsa varsayılan tanıyıcıya dönülür. Android 11+
+      için manifest `<queries>` eklendi.
 - [x] `ERROR_NO_MATCH` / `ERROR_SPEECH_TIMEOUT` sırasında son kısmi cümle
       (`RESULTS_RECOGNITION` + `UNSTABLE_TEXT`) varsa komut olarak kullanılır.
       Tanıma 20 s içinde sonuçlanmazsa zaman aşımı mesajı gösterilir.
