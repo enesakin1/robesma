@@ -67,8 +67,8 @@
 
     <!-- Messages -->
     <string name="message_ready">Hazır.</string>
-    <string name="message_sending">Komut robota gönderiliyor…</string>
-    <string name="message_unverified">Komut robota gönderildi, henüz doğrulanmadı.</string>
+    <string name="message_sending">Komut gönderiliyor…</string>
+    <string name="message_unverified">Komut gönderildi.</string>
     <string name="message_not_paired">Sunucuya bağlanılmamış. Ayarlar’dan eşleştirin.</string>
     <string name="message_backend_unreachable">Sunucuya ulaşılamıyor. İnternet bağlantınızı kontrol edin.</string>
     <string name="message_session_expired">Roborock oturumu bitti. Lütfen Ayarlar’dan tekrar giriş yapın.</string>
@@ -77,6 +77,19 @@
     <string name="message_generic_error">Bir sorun oluştu. Lütfen tekrar deneyin.</string>
     <string name="message_command_sent">%1$s</string>
     <string name="message_remap_starting">Harita siliniyor ve hızlı haritalandırma başlatılıyor…</string>
+    <string name="message_rooms_generic">Seçilen odalar</string>
+    <string name="message_rooms_cleaning">%1$s temizleniyor.</string>
+    <string name="message_rooms_clean_sent">%1$s için temizlik komutu gönderildi.</string>
+    <string name="message_home_cleaning">Tüm ev temizleniyor.</string>
+    <string name="message_home_clean_sent">Tüm ev için temizlik komutu gönderildi.</string>
+    <string name="message_dock_done">Robot istasyona dönüyor.</string>
+    <string name="message_dock_sent">Robot istasyona yönlendirildi.</string>
+    <string name="message_pause_done">Temizlik duraklatıldı.</string>
+    <string name="message_pause_sent">Duraklatma komutu gönderildi.</string>
+    <string name="message_resume_done">Temizliğe devam ediliyor.</string>
+    <string name="message_resume_sent">Devam komutu gönderildi.</string>
+    <string name="message_stop_done">Temizlik durduruldu.</string>
+    <string name="message_stop_sent">Durdurma komutu gönderildi.</string>
 
     <!-- Speaking -->
     <string name="speak_status_format">Durum: %1$s. Pil yüzde %2$d.</string>
@@ -104,6 +117,7 @@
     <string name="setup_start_button">Başla</string>
     <string name="setup_working">Lütfen bekleyin…</string>
     <string name="setup_success_pair">Telefon sunucuya bağlandı.</string>
+    <string name="setup_update_note">Güncelleme: Yeni sürümü kurarken uygulamayı kaldırmayın; mevcut uygulamanın üzerine kurun. Böylece eşleştirme ve oturum korunur.</string>
     <string name="setup_success_code">Kod gönderildi. E-postanızı kontrol edin.</string>
     <string name="setup_success_login">Giriş başarılı.</string>
     <string name="setup_error_missing_server">Lütfen sunucu adresini yazın.</string>

@@ -26,6 +26,7 @@ import com.robesma.app.net.CommandResult
 import com.robesma.app.net.RobotStatus
 import com.robesma.app.net.Room
 import com.robesma.app.net.SecureStore
+import com.robesma.app.voice.RoomNameFormatter
 import com.robesma.app.voice.VoiceCommand
 import com.robesma.app.voice.VoiceCommandParser
 import kotlinx.coroutines.Job
@@ -115,18 +116,10 @@ class MainActivity : AppCompatActivity() {
     private fun bindButtons() {
         binding.micButton.setOnClickListener { requestMicrophone() }
         binding.cleanAllButton.setOnClickListener { confirmCleanAll() }
-        binding.dockButton.setOnClickListener {
-            runCommand(getString(R.string.message_sending)) { api.dock() }
-        }
-        binding.pauseButton.setOnClickListener {
-            runCommand(getString(R.string.message_sending)) { api.pause() }
-        }
-        binding.resumeButton.setOnClickListener {
-            runCommand(getString(R.string.message_sending)) { api.resume() }
-        }
-        binding.stopButton.setOnClickListener {
-            runCommand(getString(R.string.message_sending)) { api.stop() }
-        }
+        binding.dockButton.setOnClickListener { sendDock() }
+        binding.pauseButton.setOnClickListener { sendPause() }
+        binding.resumeButton.setOnClickListener { sendResume() }
+        binding.stopButton.setOnClickListener { sendStop() }
         binding.remapButton.setOnClickListener { confirmRemap() }
         binding.refreshButton.setOnClickListener { refreshAll() }
         binding.pickRoomButton.setOnClickListener { showRoomPicker(multi = true, candidates = rooms) }
@@ -228,11 +221,7 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1f,
             ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
-            button.setOnClickListener {
-                runCommand(getString(R.string.message_sending)) {
-                    api.cleanRooms(listOf(room.segmentId))
-                }
-            }
+            button.setOnClickListener { cleanSelectedRooms(listOf(room)) }
             button.setOnLongClickListener {
                 showRenameDialog(room)
                 true
@@ -274,6 +263,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun runCommand(
         progress: String,
+        friendlyMessage: ((Boolean) -> String)? = null,
         onSuccess: (() -> Unit)? = null,
         call: suspend () -> CommandResult,
     ) {
@@ -286,11 +276,15 @@ class MainActivity : AppCompatActivity() {
                 if (result.accepted) {
                     onSuccess?.invoke()
                 }
-                val text = result.message.ifBlank {
-                    if (result.verified) {
-                        getString(R.string.message_ready)
-                    } else {
-                        getString(R.string.message_unverified)
+                val text = if (result.accepted && friendlyMessage != null) {
+                    friendlyMessage(result.verified)
+                } else {
+                    result.message.ifBlank {
+                        if (result.verified) {
+                            getString(R.string.message_ready)
+                        } else {
+                            getString(R.string.message_unverified)
+                        }
                     }
                 }
                 if (result.battery != null) {
@@ -316,14 +310,81 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun cleanSelectedRooms(selected: List<Room>) {
+        if (selected.isEmpty()) {
+            showMessage(getString(R.string.rooms_empty), MessageKind.INFO)
+            return
+        }
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified -> roomCleaningText(selected, verified) },
+        ) {
+            api.cleanRooms(selected.map { it.segmentId })
+        }
+    }
+
+    private fun cleanWholeHome() {
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified ->
+                getString(
+                    if (verified) R.string.message_home_cleaning else R.string.message_home_clean_sent,
+                )
+            },
+        ) { api.cleanAll() }
+    }
+
+    private fun sendDock() {
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified ->
+                getString(if (verified) R.string.message_dock_done else R.string.message_dock_sent)
+            },
+        ) { api.dock() }
+    }
+
+    private fun sendPause() {
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified ->
+                getString(if (verified) R.string.message_pause_done else R.string.message_pause_sent)
+            },
+        ) { api.pause() }
+    }
+
+    private fun sendResume() {
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified ->
+                getString(if (verified) R.string.message_resume_done else R.string.message_resume_sent)
+            },
+        ) { api.resume() }
+    }
+
+    private fun sendStop() {
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified ->
+                getString(if (verified) R.string.message_stop_done else R.string.message_stop_sent)
+            },
+        ) { api.stop() }
+    }
+
+    private fun roomCleaningText(selected: List<Room>, verified: Boolean): String {
+        val names = RoomNameFormatter.join(selected.map { it.name })
+            .ifBlank { getString(R.string.message_rooms_generic) }
+        return getString(
+            if (verified) R.string.message_rooms_cleaning else R.string.message_rooms_clean_sent,
+            names,
+        )
+    }
+
     private fun confirmCleanAll() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.confirm_clean_all_title)
             .setMessage(R.string.confirm_clean_all_message)
             .setNegativeButton(R.string.confirm_no, null)
-            .setPositiveButton(R.string.confirm_yes) { _, _ ->
-                runCommand(getString(R.string.message_sending)) { api.cleanAll() }
-            }
+            .setPositiveButton(R.string.confirm_yes) { _, _ -> cleanWholeHome() }
             .show()
     }
 
@@ -367,20 +428,11 @@ class MainActivity : AppCompatActivity() {
             }
             builder.setPositiveButton(R.string.room_picker_confirm) { _, _ ->
                 val selected = candidates.filterIndexed { index, _ -> checked[index] }
-                if (selected.isEmpty()) {
-                    showMessage(getString(R.string.rooms_empty), MessageKind.INFO)
-                } else {
-                    runCommand(getString(R.string.message_sending)) {
-                        api.cleanRooms(selected.map { it.segmentId })
-                    }
-                }
+                cleanSelectedRooms(selected)
             }
         } else {
             builder.setItems(names) { _, which ->
-                val room = candidates[which]
-                runCommand(getString(R.string.message_sending)) {
-                    api.cleanRooms(listOf(room.segmentId))
-                }
+                cleanSelectedRooms(listOf(candidates[which]))
             }
         }
         builder.show()
@@ -513,16 +565,13 @@ class MainActivity : AppCompatActivity() {
         when (val command = VoiceCommandParser.parse(transcript, rooms)) {
             VoiceCommand.CleanAll -> confirmCleanAll()
             VoiceCommand.Remap -> confirmRemap()
-            VoiceCommand.Dock -> runCommand(getString(R.string.message_sending)) { api.dock() }
-            VoiceCommand.Pause -> runCommand(getString(R.string.message_sending)) { api.pause() }
-            VoiceCommand.Resume -> runCommand(getString(R.string.message_sending)) { api.resume() }
-            VoiceCommand.Stop -> runCommand(getString(R.string.message_sending)) { api.stop() }
+            VoiceCommand.Dock -> sendDock()
+            VoiceCommand.Pause -> sendPause()
+            VoiceCommand.Resume -> sendResume()
+            VoiceCommand.Stop -> sendStop()
             VoiceCommand.SpeakStatus -> announceStatus()
             VoiceCommand.SpeakBattery -> announceBattery()
-            is VoiceCommand.CleanRooms ->
-                runCommand(getString(R.string.message_sending)) {
-                    api.cleanRooms(command.rooms.map { it.segmentId })
-                }
+            is VoiceCommand.CleanRooms -> cleanSelectedRooms(command.rooms)
 
             is VoiceCommand.AmbiguousRooms -> {
                 speak(getString(R.string.voice_ambiguous_room))

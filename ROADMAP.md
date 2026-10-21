@@ -3,7 +3,7 @@
 > Bu dosya projenin tek doğruluk kaynağıdır (single source of truth). Her aşama sonunda
 > **Aşama Durumu**, **Doğrulama Notları** ve **Değişiklik Günlüğü** bölümleri güncellenir.
 
-Son güncelleme: 2026-10-20
+Son güncelleme: 2026-10-21
 
 ---
 
@@ -126,6 +126,7 @@ Tüm uçlar (pairing hariç) `Authorization: Bearer <cihaz-jetonu>` ister.
 | POST | `/api/v1/commands/pause` | Duraklat |
 | POST | `/api/v1/commands/resume` | Devam et (yalnızca duraklatılmışsa) |
 | POST | `/api/v1/commands/stop` | Durdur |
+| POST | `/api/v1/commands/remap` | Haritayı sil + hızlı haritalandır |
 
 Komut yanıtı ortak zarf:
 
@@ -137,13 +138,15 @@ Komut yanıtı ortak zarf:
   "state": "cleaning",
   "state_text": "Temizliğe başladı",
   "battery": 87,
-  "message": "Komut robota iletildi; durum henüz doğrulanmadı."
+  "message": "Temizlik komutu gönderildi."
 }
 ```
 
 `accepted`: cihaz RPC'si komutu kabul etti. `verified`: komut sonrası durum yeniden
 okunarak beklenen durum ailesi görüldü. HTTP 200 tek başına "temizlik başladı" demek
-değildir; Android `verified` alanını esas alır.
+değildir; Android `verified` alanını esas alır. Kullanıcıya gösterilen metin teknik
+"robota ulaştı / doğrulandı" ifadeleri yerine eyleme özel dostça cümlelerdir; oda
+temizliğinde Android oda adlarını da ekler ("Mutfak ve Salon temizleniyor.").
 
 Hata zarfı:
 
@@ -319,6 +322,21 @@ haritalandırma, robotu hareket ettireceği ve haritayı sileceği için **gönd
 **Doğrulanmadı:** `del_map` parametresinin ve `app_start_build_map` davranışının
 gerçek cihazdaki sonucu, yeni haritanın eskisinin yerine geçme biçimi.
 
+### Aşama 10 — Dostça geri bildirim ve güncelleme deneyimi ✅
+- [x] Başarı mesajları eyleme özel ve günlük dille: "Tüm ev temizleniyor.",
+      "Robot istasyona dönüyor.", "Temizlik duraklatıldı." vb.
+- [x] Teknik "robota ulaştı / durum doğrulandı" ifadeleri kullanıcı arayüzünden
+      kaldırıldı; `accepted`/`verified` ayrımı API'de korunuyor.
+- [x] Oda temizliğinde oda adları birleştirilir: "Mutfak ve Salon temizleniyor."
+      (tek/iki/üç ve daha fazla oda için test edildi).
+- [x] Komut henüz doğrulanmadıysa daha ölçülü "temizlik komutu gönderildi" metni.
+- [x] Android `versionCode 2`, `versionName 1.1.0`; README'ye "kaldırmadan üzerine
+      kurma" ve jetonun kaldırmayla silinmesi açıklaması eklendi.
+- [x] Testler: `pytest` 47, Gradle 41, lint 0 hata, `assembleDebug` başarılı.
+
+**Kapı:** Dostça metinler birim testleriyle; güncelleme talimatı README ile doğrulandı.
+Fiziksel komut gönderilmedi.
+
 ---
 
 ## 6. Riskler ve azaltma
@@ -351,6 +369,7 @@ gerçek cihazdaki sonucu, yeni haritanın eskisinin yerine geçme biçimi.
 | 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
 | 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-20 | Oracle Always Free VM'de gerçek kurulum + HTTPS doğrulandı; GCP alternatifi belgeli |
 | 9 — Harita yenileme | ✅ Tamam | 2026-10-20 | `del_map` + `app_start_build_map`; düğme + sesli komut + onay; mock test; fiziksel denenmedi |
+| 10 — Dostça geri bildirim | ✅ Tamam | 2026-10-21 | Eyleme özel mesajlar, oda adları, sürüm 1.1.0; pytest 47, Gradle 41 |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
@@ -388,3 +407,4 @@ Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 | 2026-10-20 | 4 | **minSdk 26 → 23** (Android 6.0): kodda API 26+ çağrısı yok; güvenli depolama (`EncryptedSharedPreferences`/Keystore) API 23'ten itibaren çalıştığı için bu, özellik kaybı olmadan inilebilecek en düşük sürüm. Derleme, 36 birim testi ve lint (NewApi yok) yeşil; birleşik manifestte `minSdkVersion=23` doğrulandı. |
 | 2026-10-20 | 4 | **Arayüz yenilemesi:** tam Material 3 renk paleti (açık + koyu tema), vektör simgeler, renkli durum noktası ve pil çubuğu, bilgi/başarı/hata simgeli mesajlar, "Temizlik" ve "Kontrol" olarak gruplanmış düğmeler, kart tabanlı kurulum ekranı; "İstasyona dön" ve "Durdur" etiketleri tek satıra indirildi. Emülatörde (Pixel 8, API 35) açık/koyu temada gerçek durum ve oda verisiyle görsel doğrulandı; 36 birim testi ve lint yeşil. |
 | 2026-10-20 | 9 | **Harita yenileme:** `POST /api/v1/commands/remap` (`del_map` + `app_start_build_map`), "Kontrol" altında **Yeniden haritalandır** düğmesi ve onay diyaloğu; "yeniden haritalandır", "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat" vb. sesli komutlar. Fiziksel komut gönderilmedi; canlı okumada `quick_map_builder=True`, `map_flag=0` doğrulandı. pytest 46, Gradle 37, lint 0 hata, `assembleDebug` başarılı. |
+| 2026-10-21 | 10 | **Dostça geri bildirim:** başarı mesajları eyleme özel ("Mutfak ve Salon temizleniyor.", "Robot istasyona dönüyor."); teknik "robota ulaştı / doğrulandı" ifadeleri kaldırıldı. Oda adı birleştirme ve başarı mesajı testleri eklendi. Android `1.1.0` (`versionCode 2`); README'ye kaldırmadan üzerine kurma ve jetonun kaldırmayla silinmesi notu. pytest 47, Gradle 41, lint 0 hata. |

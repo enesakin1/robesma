@@ -192,16 +192,33 @@ def verification_matches(action: str, code: int | None) -> bool:
     return False
 
 
+_VERIFIED_MESSAGES: dict[str, str] = {
+    "clean_rooms": "Temizlik başladı.",
+    "clean_all": "Tüm ev temizleniyor.",
+    "dock": "Robot istasyona dönüyor.",
+    "pause": "Temizlik duraklatıldı.",
+    "resume": "Temizliğe devam ediliyor.",
+    "stop": "Temizlik durduruldu.",
+    "remap": "Yeniden haritalandırma başlatıldı.",
+}
+
+_UNVERIFIED_MESSAGES: dict[str, str] = {
+    "clean_rooms": "Temizlik komutu gönderildi.",
+    "clean_all": "Tüm ev için temizlik komutu gönderildi.",
+    "dock": "Robot istasyona yönlendirildi.",
+    "pause": "Duraklatma komutu gönderildi.",
+    "resume": "Devam komutu gönderildi.",
+    "stop": "Durdurma komutu gönderildi.",
+    "remap": "Harita yenileme komutu gönderildi.",
+}
+
+
 def success_message(action: str, verified: bool) -> str:
-    action_text = {
-        "clean_rooms": "Oda temizliği",
-        "clean_all": "Tam ev temizliği",
-        "dock": "İstasyona dönüş",
-        "pause": "Duraklatma",
-        "resume": "Temizliğe devam",
-        "stop": "Durdurma",
-        "remap": "Yeniden haritalandırma",
-    }.get(action, "Komut")
-    if verified:
-        return f"{action_text} komutu robota ulaştı ve durum doğrulandı."
-    return f"{action_text} komutu robota iletildi; durum henüz doğrulanmadı."
+    """Return a short, non-technical message for a completed action.
+
+    ``verified`` only changes the wording; callers still expose the separate
+    ``verified`` flag in the API response. No "reached the robot / verified"
+    jargon is shown to the user.
+    """
+    messages = _VERIFIED_MESSAGES if verified else _UNVERIFIED_MESSAGES
+    return messages.get(action, "Komut tamamlandı." if verified else "Komut gönderildi.")

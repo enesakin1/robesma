@@ -1,5 +1,8 @@
 # Robesma — Türkçe Sesli Roborock Q7 Max Kontrolü
 
+> **Sürüm:** 1.1.0 (`versionCode 2`) — dostça komut geri bildirimleri ve
+> kaldırmadan güncelleme talimatı.
+
 Robesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
 süpürgesini büyük düğmelerle veya **Türkçe sesli komutlarla** kullanmasını sağlar.
 Seçmeli oda temizliği destekler: oda adları koda gömülü değildir, robottan/oturumdan
@@ -63,7 +66,7 @@ robesma/
   backend/                  FastAPI + python-roborock
     app/                    config, errors, security, db, models,
                             turkish, roborock_service, main
-    tests/                  46 pytest testi (mock/fake)
+    tests/                  47 pytest testi (mock/fake)
     requirements.txt        requirements-dev.txt  pytest.ini
     Dockerfile              .env.example
   deploy/                   Ücretsiz sunucu kiti (Oracle Always Free)
@@ -79,7 +82,7 @@ robesma/
       SetupActivity.kt      Kurulum sihirbazı (eşleştirme + giriş)
       net/                  ApiClient, SecureStore, modeller
       voice/                TextNormalizer, RoomMatcher, VoiceCommandParser
-    app/src/test/java/...   37 Kotlin birim testi
+    app/src/test/java/...   41 Kotlin birim testi
     gradlew / gradlew.bat   Gradle wrapper (8.7)
     local.properties        (yerel, commit edilmez)
 ```
@@ -115,6 +118,10 @@ sonra tekrar `false` yapın.
 3. Eski jetonu geçersiz kılmak için Roborock hesabını etkilemeden, eski kayıtları
    silmek isterseniz `data/robesma.db` içindeki `installations` tablosunu temizleyin
    (ya da arka ucu sıfırlayın) ve `ALLOW_ADDITIONAL_PAIRING` değerini `false` yapın.
+
+> Uygulamayı kaldırıp yeniden kurarsanız jeton silinir. `ALLOW_ADDITIONAL_PAIRING=true`
+> iken aynı **sunucu adresi + `PAIRING_CODE`** ile yeniden eşleştirmek yeterlidir;
+> Roborock e-posta girişi tekrarlanmaz, çünkü sunucudaki oturum korunur.
 
 ---
 
@@ -261,6 +268,22 @@ Telefona kurma:
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
+**Güncelleme yaparken uygulamayı kaldırmayın.** Yeni APK'yı mevcut uygulamanın
+**üzerine** kurun: `adb install -r ...` veya APK dosyasına dokunup **Güncelle**'yi
+seçin. Böylece sunucu adresi, jeton ve Roborock oturumu korunur; yeniden kurulum
+gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 2`,
+`versionName 1.1.0`).
+
+- Aynı paket adı (`com.robesma.app`) ve **aynı imza anahtarı** kullanılmalıdır.
+  Debug APK'lar aynı bilgisayarda aynı debug anahtarıyla imzalandığı sürece
+  birbirinin üzerine kurulabilir. Debug'dan release'e geçerken imza değişir; bu
+  durumda Android kaldırmayı zorunlu tutar.
+- **Kaldırırsanız** Android uygulamanın özel verilerini (sunucu adresi + jeton) ve
+  Keystore anahtarını siler. Jetonu uygulama içinde "yerelde" tutmak bunu
+  engellemez; kaldırma sonrası yeniden eşleştirme gerekir. Otomatik bulut yedeği
+  bilinçli olarak kapalıdır (`android:allowBackup="false"`), çünkü jetonun
+  cihaz dışına çıkması istenmez.
+
 Alternatif: Android Studio ile `android/` klasörünü açıp **Run** deyin.
 
 Yayın (imzalı) sürüm için `assembleRelease` çalışır ve küçültülmüş bir APK üretir;
@@ -363,6 +386,12 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 `accepted` (robot kabul etti) ile `verified` (yeni durum doğrulandı) ayrıdır. HTTP 200
 tek başına "temizlik başladı" anlamına gelmez.
 
+Kullanıcıya gösterilen metinler eyleme özeldir: "Mutfak ve Salon temizleniyor.",
+"Tüm ev temizleniyor.", "Robot istasyona dönüyor." gibi. Teknik "robota ulaştı /
+doğrulandı" ifadeleri arayüzde kullanılmaz; doğrulama durumu durum kartından izlenir.
+Komut henüz doğrulanmadıysa "temizlik komutu gönderildi" gibi daha ölçülü bir cümle
+kullanılır.
+
 ---
 
 ## 10. Testler ve doğrulama durumu
@@ -370,11 +399,11 @@ tek başına "temizlik başladı" anlamına gelmez.
 ### Komutlar
 
 ```powershell
-# Arka uç (46 test)
+# Arka uç (47 test)
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (37 test)
+# Android birim testleri (41 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -382,21 +411,23 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ### Kapsam
 
-- **Arka uç (46):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
+- **Arka uç (47):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
   olması, çıkış, durum/pil, dinamik odalar, oda adı, tüm komutlar, hata eşlemesi
   (401/403/409/422/502/503/504), şifreli oturum, Q7 önceliği, belirsiz cihaz,
   oturum süresi, zaman aşımı, çevrimdışı, sınırlandırılmış cihaz keşfi
   (`ROBOROCK_CONNECT_TIMEOUT`), olay döngüsü fabrikası (Windows Proactor regresyonu),
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
-  harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`).
-- **Android (37):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+  harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
+  kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
+- **Android (41):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
   kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (24: 11 zorunlu komut +
-  varyantlar + hata durumları).
+  varyantlar + hata durumları), oda adı birleştirme (4: tek/iki/üç/boş oda).
 
 ### Test edilen (mock/fake ile)
 
 - Tüm Türkçe komutların ayrıştırılması ve doğru eyleme eşlenmesi.
 - Oda eşleme, çoklu oda, bilinmeyen oda, belirsiz oda.
+- Eyleme özel kullanıcı mesajları ve oda adı birleştirme (tek/iki/üç oda).
 - Arka uç API sözleşmesi, kimlik doğrulama, hız sınırı, hata zarfları.
 - Komut katmanı: `app_segment_clean` parametreleri, `app_start`, `app_charge`,
   `app_pause`, `app_stop`, `del_map` + `app_start_build_map`.

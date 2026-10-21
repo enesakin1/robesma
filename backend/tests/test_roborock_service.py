@@ -20,6 +20,7 @@ from app.turkish import (
     is_docked,
     state_name,
     state_text,
+    success_message,
     verification_matches,
 )
 
@@ -287,7 +288,18 @@ async def test_verify_does_not_fake_success_when_state_never_changes(settings: S
     result = await service._verify(object(), "clean_rooms")
     assert result["accepted"] is True
     assert result["verified"] is False
-    assert "doğrulanmadı" in result["message"]
+    assert result["message"] == "Temizlik komutu gönderildi."
+    assert "doğrulanmadı" not in result["message"]
+
+
+def test_success_messages_are_user_friendly() -> None:
+    assert success_message("clean_all", True) == "Tüm ev temizleniyor."
+    assert success_message("dock", True) == "Robot istasyona dönüyor."
+    assert success_message("pause", True) == "Temizlik duraklatıldı."
+    assert success_message("remap", True) == "Yeniden haritalandırma başlatıldı."
+    assert success_message("clean_rooms", False) == "Temizlik komutu gönderildi."
+    assert "doğrulandı" not in success_message("clean_all", True)
+    assert "robota ulaştı" not in success_message("dock", True)
 
 
 def test_verification_state_families() -> None:
