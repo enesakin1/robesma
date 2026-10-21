@@ -613,6 +613,7 @@ class MainActivity : AppCompatActivity() {
         } catch (error: Exception) {
             Log.e(VOICE_TAG, "Dinleme başlatılamadı", error)
             isListening = false
+            removePendingVoiceCallbacks()
             resetVoiceUi()
             binding.heardText.setText(R.string.speak_hint)
             showMessage(getString(R.string.voice_error), MessageKind.ERROR)
