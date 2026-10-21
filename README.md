@@ -1,8 +1,9 @@
 # Robesma — Türkçe Sesli Roborock Q7 Max Kontrolü
 
-> **Sürüm:** 1.1.2 (`versionCode 4`) — "Konuş" düğmesinde ses seviyesine tepki
-> veren dalga animasyonu, dinlerken canlı algılanan cümle ve dostça komut
-> geri bildirimleri. Güncelleme, uygulamayı kaldırmadan üzerine kurulur.
+> **Sürüm:** 1.1.3 (`versionCode 5`) — ses tanımayı güçlendiren Google tanıyıcı
+> tercihi, kısmi sonuç kurtarma ve Lottie tabanlı akıcı ses dalgası. Düğme artık
+> ses seviyesiyle büyüyüp küçülmüyor; dinlerken canlı algılanan cümle gösteriliyor.
+> Güncelleme, uygulamayı kaldırmadan üzerine kurulur.
 
 Robesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
 süpürgesini büyük düğmelerle veya **Türkçe sesli komutlarla** kullanmasını sağlar.
@@ -83,7 +84,7 @@ robesma/
       SetupActivity.kt      Kurulum sihirbazı (eşleştirme + giriş)
       net/                  ApiClient, SecureStore, modeller
       voice/                TextNormalizer, RoomMatcher, VoiceCommandParser
-    app/src/test/java/...   43 Kotlin birim testi
+    app/src/test/java/...   46 Kotlin birim testi
     gradlew / gradlew.bat   Gradle wrapper (8.7)
     local.properties        (yerel, commit edilmez)
 ```
@@ -272,8 +273,8 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 **Güncelleme yaparken uygulamayı kaldırmayın.** Yeni APK'yı mevcut uygulamanın
 **üzerine** kurun: `adb install -r ...` veya APK dosyasına dokunup **Güncelle**'yi
 seçin. Böylece sunucu adresi, jeton ve Roborock oturumu korunur; yeniden kurulum
-gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 4`,
-`versionName 1.1.2`).
+gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 5`,
+`versionName 1.1.3`).
 
 - Aynı paket adı (`com.robesma.app`) ve **aynı imza anahtarı** kullanılmalıdır.
   Debug APK'lar aynı bilgisayarda aynı debug anahtarıyla imzalandığı sürece
@@ -335,10 +336,12 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 ### Ana ekran
 
 - Üstte renkli durum noktası, **durum**, **pil yüzdesi ve pil çubuğu**.
-- Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`). Dinlerken düğmenin üstündeki
-  dalga ses seviyesiyle yükselir, düğme hafifçe büyür ve algılanan cümle alttaki
-  kartta canlı olarak görünür. "Dinliyorum…" / "Anlaşılıyor…" durumları yazıyla da
-  belirtilir.
+- Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`). Dinlerken üstteki Lottie dalgası
+  ses seviyesiyle yükselir; **düğme sabit kalır**, büyüyüp küçülmez. Algılanan cümle
+  alttaki kartta canlı olarak görünür. "Dinliyorum…" / "Anlaşılıyor…" durumları
+  yazıyla da belirtilir. Telefonda Google ses tanıma servisi varsa uygulama onu
+  tercih eder; tanıyıcı yalnızca kısmi sonuç döndürüp `ERROR_NO_MATCH` verirse son
+  kısmi cümle komut olarak değerlendirilir.
 - Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
   Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
 - **Tüm evi temizle** (onay ister), **Oda seç**, **Yenile**,
@@ -382,10 +385,12 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 | Zaten duraklatılmış | "Devam et" güvenle çalışır; aksi halde reddedilir |
 | Yinelenen dokunuş | İşlem sürerken tüm düğmeler devre dışı |
 | Temizlik sürerken yeni oda komutu | 409: "Robot zaten temizlik yapıyor. Yeni bir temizlik için önce durdurun." |
-| Uygulama kendi sesli yanıtını duyması | Mikrofon açılırken TTS susturulur; sesli yanıt tekrar komut olarak algılanmaz (v1.1.1) |
+| Uygulama kendi sesli yanıtını duyması | Mikrofon açılırken TTS susturulur ve kısa bir bekleme eklenir; sesli yanıt tekrar komut olarak algılanmaz |
 | İnternet/arka uç yok | "Sunucuya ulaşılamıyor..." |
 | Mikrofon izni yok | Uygulama çalışır; düğmeler kullanılabilir |
 | Ses tanıma kapalı | "Bu telefonda sesli tanıma kapalı" |
+| Ses tanıma sürekli "Sizi anlayamadım" diyor | Telefonun varsayılan tanıyıcısı Türkçe'yi iyi desteklemiyor olabilir | Uygulama Google tanıyıcıyı tercih eder; güncel Google uygulaması ve Türkçe dil paketini kontrol edin; `adb logcat -s RobesmaVoice` ile tanıyıcı/hata kodunu görün |
+| "Türkçe ses tanıma desteği yok" | Telefonda Türkçe dil paketi yok | Google uygulaması → Ayarlar → Ses ve sesli arama → Diller → Türkçe indirin |
 | Desteklenmeyen komut | Eylem üretilmez; yalnızca izin verilen eylemler |
 
 **Kabul ≠ doğrulama:** Arka uç, komut gönderildikten sonra durumu yeniden okur.
@@ -428,7 +433,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - **Android (46):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
   kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (26: 11 zorunlu komut +
   varyantlar + hata durumları + gerçek robot oda adları), oda adı birleştirme
-  (4: tek/iki/üç/boş oda), ses dalgası RMS eşlemesi (3: alt/orta/üst aralık).
+  (4: tek/iki/üç/boş oda), ses seviyesi RMS eşlemesi (3: alt/orta/üst aralık).
 
 ### Test edilen (mock/fake ile)
 
@@ -445,9 +450,9 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - Şifreli depolama (Fernet) ve jeton özeti.
 - Olay döngüsünün `add_reader`/`add_writer` desteklemesi (Windows'ta robot
   bağlantısını kıran hata için regresyon testi).
-- Android emülatöründe yeni ses paneli: dinleme durumunda düğme metni
-  "Dinliyorum…", canlı yönlendirme metni ve dalga görünümü; temizlik komutu
-  gönderilmedi.
+- Android emülatöründe yeni ses paneli: Lottie dalgasının yüklenmesi, Türkçe
+  dil desteği olmayan emülatörde özel hata mesajı, düğmenin sabit yerleşimi;
+  temizlik komutu gönderilmedi.
 
 ### Gerçek hesapla **canlı doğrulanan** noktalar (yalnızca okuma)
 
@@ -471,9 +476,11 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   denenmedi; yalnızca destek bayrağı okundu.
 - Komut doğrulama gecikmelerinin gerçek zamanlaması.
 - Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
-- Gerçek telefonda ses dalgasının mikrofon seviyesine tepkisi ve canlı ara
-  metnin (`onPartialResults`) görünmesi. Emülatörde dinleme durumu görüldü;
-  gerçek mikrofon sesiyle ölçülmedi.
+- Gerçek telefonda Google tanıyıcı tercihinin ve `ERROR_NO_MATCH` sırasında kısmi
+  sonuçtan kurtarmanın çalışması.
+- Gerçek telefonda Lottie dalgasının mikrofon seviyesine tepkisi ve canlı ara
+  metnin (`onPartialResults`) görünmesi. Emülatörde dinleme durumu ve animasyon
+  görüldü; gerçek mikrofon sesiyle ölçülmedi.
 - Bulut sunucusuna telefonla eşleştirme ve uçtan uca kullanım: sunucu canlı ve
   HTTPS doğrulandı, ancak telefon eşleştirmesi henüz yapılmadı.
 - Q7 Max dışındaki modeller.
@@ -522,3 +529,15 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 Q7 Max, V1 protokolüdür (`pv = "1.0"`, `device.v1_properties` dolu). B01 Q7
 modelleri harita/oda yolunda farklıdır ve bu proje V1 yolunu kullanır.
+
+---
+
+## 13. Üçüncü taraf bileşenler ve lisanslar
+
+- **Lottie for Android** (`com.airbnb.android:lottie:6.6.2`) — Apache License 2.0.
+  Ses dalgası animasyonunu yumuşak ve düşük CPU ile oynatmak için kullanılır.
+  Kaynak: <https://github.com/airbnb/lottie-android>
+- **"voice_wave"** animasyonu — **youngjun kim** tarafından LottieFiles'ta
+  yayımlandı, Lottie Simple License kapsamında kullanılıyor.
+  Kaynak: <https://lottiefiles.com/free-animation/voice-wave-JKvaPZwnxw>
+  Animasyon dosyası: `android/app/src/main/res/raw/voice_wave.json`.

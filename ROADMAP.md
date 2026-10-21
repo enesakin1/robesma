@@ -360,6 +360,31 @@ README ile doğrulandı. Fiziksel komut gönderilmedi.
 metni doğrulandı. Gerçek telefonda mikrofon seviyesine tepki ve `tr-TR` ara
 sonuçlar henüz doğrulanmadı; fiziksel komut gönderilmedi.
 
+### Aşama 12 — Ses tanıma ve animasyon düzeltmesi ✅
+- [x] Tanıma isteğinden hatalı `EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE` (boolean
+      beklerken string veriliyordu) ve gereksiz `EXTRA_LANGUAGE_PREFERENCE`
+      çıkarıldı; `EXTRA_LANGUAGE=tr-TR`, `EXTRA_CALLING_PACKAGE` ve daha uzun
+      sessizlik süreleri eklendi.
+- [x] Telefonda Google konuşma tanıma servisi varsa `SpeechRecognizer` o servise
+      bağlanacak şekilde seçilir; OEM tanıyıcı `ERROR_NO_MATCH` döndürürse
+      varsayılan tanıyıcıya dönülür. Android 11+ için manifest `<queries>` eklendi.
+- [x] `ERROR_NO_MATCH` / `ERROR_SPEECH_TIMEOUT` sırasında son kısmi cümle
+      (`RESULTS_RECOGNITION` + `UNSTABLE_TEXT`) varsa komut olarak kullanılır.
+      Tanıma 20 s içinde sonuçlanmazsa zaman aşımı mesajı gösterilir.
+- [x] Dinleme sırasında düğmeye tekrar basmak dinlemeyi iptal eder; arka plana
+      geçerken bekleyen başlatma ve tanıma iptal edilir.
+- [x] `VoiceWaveView` yerine **Lottie** tabanlı `voice_wave` animasyonu kullanıldı;
+      animasyon RMS seviyesiyle ölçeklenir, **düğme artık büyüyüp küçülmez**.
+      Animasyon yalnızca dinlerken çalışır; tekrar eden RMS güncellemeleri düğme
+      yerleşimini değiştirmez.
+- [x] Android `1.1.3` (`versionCode 5`); `pytest` 48, Gradle 46, lint 0 hata,
+      `assembleDebug` başarılı.
+
+**Kapı:** Emülatörde animasyon, özel dil hatası ve düğme yerleşimi doğrulandı.
+Gerçek telefonda Google tanıyıcı seçimi, kısmi sonuç kurtarma, `tr-TR` tanıma ve
+Lottie'nin mikrofon seviyesine tepkisi **henüz doğrulanmadı**; fiziksel komut
+gönderilmedi.
+
 ---
 
 ## 6. Riskler ve azaltma
@@ -394,13 +419,17 @@ sonuçlar henüz doğrulanmadı; fiziksel komut gönderilmedi.
 | 9 — Harita yenileme | ✅ Tamam | 2026-10-20 | `del_map` + `app_start_build_map`; düğme + sesli komut + onay; mock test; fiziksel denenmedi |
 | 10 — Dostça geri bildirim | ✅ Tamam | 2026-10-21 | Eyleme özel mesajlar, oda adları, TTS yankı düzeltmesi, sürüm 1.1.1; pytest 48, Gradle 43 |
 | 11 — Sesli arayüz | ✅ Tamam | 2026-10-21 | RMS'e tepki veren dalga, canlı ara metin, "Dinliyorum…" durumu, sürüm 1.1.2; pytest 48, Gradle 46 |
+| 12 — Tanıma/animasyon düzeltmesi | ✅ Tamam | 2026-10-21 | Google tanıyıcı tercihi, kısmi sonuç kurtarma, Lottie dalgası, sabit düğme; sürüm 1.1.3 |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
 gönderilmedi). Q7 Max'in `quick_map_builder` özelliği ve `map_flag = 0` de okundu.
 Fiziksel temizlik komutları, fiziksel harita silme/yeniden haritalandırma, komut
-doğrulama zamanlamaları, telefonda `tr-TR` ses tanıma ve yeni ses dalgasının
-gerçek mikrofon seviyesine tepkisi **doğrulanmamıştır**.
+doğrulama zamanlamaları, telefonda `tr-TR` ses tanıma, Google tanıyıcı tercihi,
+kısmi sonuç kurtarma ve yeni Lottie ses dalgasının gerçek mikrofon seviyesine
+tepkisi **doğrulanmamıştır**. Emülatörde animasyon, özel dil hatası ve düğme
+yerleşimi görsel olarak kontrol edildi; emülatör mikrofonu gerçek `tr-TR` tanımayı
+temsil etmez.
 Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 
 ---
@@ -435,3 +464,4 @@ Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 | 2026-10-21 | 10 | **Dostça geri bildirim:** başarı mesajları eyleme özel ("Mutfak ve Salon temizleniyor.", "Robot istasyona dönüyor."); teknik "robota ulaştı / doğrulandı" ifadeleri kaldırıldı. Oda adı birleştirme ve başarı mesajı testleri eklendi. Android `1.1.0` (`versionCode 2`); README'ye kaldırmadan üzerine kurma ve jetonun kaldırmayla silinmesi notu. pytest 47, Gradle 41, lint 0 hata. |
 | 2026-10-21 | 10 | **Sesli komut düzeltmesi:** mikrofon açılırken TTS susturuluyor; uygulamanın kendi oda adlı yanıtını duyup aynı komutu tekrar göndermesi engellendi. Reddedilen komutlar sesli okunuyor; `DEVICE_BUSY` mesajı açıklayıcı. Gerçek robot oda adlarıyla eşleme testi. Android `1.1.1` (`versionCode 3`); pytest 48, Gradle 43, lint 0 hata. |
 | 2026-10-21 | 11 | **Sesli arayüz animasyonu:** "Konuş" paneli `VoiceWaveView` ile yenilendi; dalga mikrofon RMS seviyesiyle yükseliyor, düğme hafifçe büyüyor. `onPartialResults` açılarak algılanan cümle canlı gösteriliyor; "Dinliyorum…" / "Anlaşılıyor…" durumları eklendi. Emülatörde dinleme durumu doğrulandı; fiziksel komut gönderilmedi. Android `1.1.2` (`versionCode 4`); pytest 48, Gradle 46, lint 0 hata. |
+| 2026-10-21 | 12 | **Ses tanıma ve animasyon düzeltmesi:** hatalı dil ekstraları kaldırıldı, Google tanıyıcı tercihi ve `<queries>` eklendi; `ERROR_NO_MATCH` sırasında kısmi cümle kurtarılıyor; 20 s zaman aşımı ve tekrar basınca iptal eklendi. `VoiceWaveView` yerine Lottie `voice_wave` animasyonu kullanıldı; düğme artık ölçeklenmiyor. Android `1.1.3` (`versionCode 5`); pytest 48, Gradle 46, lint 0 hata, `assembleDebug` başarılı. Gerçek telefonda henüz doğrulanmadı. |

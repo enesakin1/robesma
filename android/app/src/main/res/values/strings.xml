@@ -63,6 +63,8 @@
     <string name="voice_permission_denied">Mikrofon izni verilmedi. Düğmeleri kullanabilirsiniz.</string>
     <string name="voice_busy">Ses tanıma meşgul. Lütfen biraz sonra tekrar deneyin.</string>
     <string name="voice_error">Ses alınamadı. Lütfen tekrar deneyin.</string>
+    <string name="voice_timeout">Ses algılanamadı. Lütfen tekrar deneyin.</string>
+    <string name="voice_language_missing">Telefonda Türkçe ses tanıma desteği yok. Lütfen Google uygulamasından Türkçe dilini indirin veya düğmeleri kullanın.</string>
     <string name="voice_unknown_command">Bu komutu anlayamadım. Bir oda adı söyleyebilir, “tüm evi temizle” veya “yeniden haritalandır” diyebilirsiniz.</string>
     <string name="voice_unknown_room">Bu adı bilmiyorum. Lütfen listeden odayı seçin.</string>
     <string name="voice_ambiguous_room">Birden fazla oda olabilir. Lütfen seçin.</string>
@@ -128,5 +130,9 @@
 
     <!-- Accessibility -->
     <string name="cd_mic_button">Sesli komut vermek için basın</string>
+    <string name="cd_mic_cancel">Dinlemeyi durdurmak için basın</string>
     <string name="cd_room_button">%1$s odasını temizle</string>
+
+    <!-- Third-party credits -->
+    <string name="credits">Ses dalgası: youngjun kim · LottieFiles\nLottie for Android: Airbnb · Apache 2.0</string>
 </resources>

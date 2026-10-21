@@ -1,15 +1,27 @@
 package com.robesma.app
 
 import android.Manifest
+import android.animation.ValueAnimator
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.ColorFilter
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -18,6 +30,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.airbnb.lottie.LottieProperty
+import com.airbnb.lottie.model.KeyPath
+import com.airbnb.lottie.value.LottieValueCallback
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.robesma.app.databinding.ActivityMainBinding
 import com.robesma.app.net.ApiClient
@@ -26,7 +41,7 @@ import com.robesma.app.net.CommandResult
 import com.robesma.app.net.RobotStatus
 import com.robesma.app.net.Room
 import com.robesma.app.net.SecureStore
-import com.robesma.app.ui.VoiceWaveView
+import com.robesma.app.ui.VoiceLevel
 import com.robesma.app.voice.RoomNameFormatter
 import com.robesma.app.voice.VoiceCommand
 import com.robesma.app.voice.VoiceCommandParser
@@ -50,6 +65,19 @@ class MainActivity : AppCompatActivity() {
     private var pollJob: Job? = null
     private var isListening = false
     private var refreshing = false
+    private var recognizerUsesGoogle = false
+    private var forceDefaultRecognizer = false
+    private var pendingListenStart: Runnable? = null
+    private var listenTimeout: Runnable? = null
+    private var lastPartialTranscript: String? = null
+    private var partialHeardAt = 0L
+    private var voiceAnimator: ValueAnimator? = null
+    private var voiceLevel = 0f
+    private var targetVoiceLevel = 0f
+    private var lastRmsAt = 0L
+    private var voiceState: VoiceUiState? = null
+    private var voiceButtonText: Int? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -71,6 +99,7 @@ class MainActivity : AppCompatActivity() {
         api = ApiClient(store)
 
         bindButtons()
+        configureVoiceAnimation()
         initTextToSpeech()
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -104,9 +133,12 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         pollJob?.cancel()
         pollJob = null
+        // Do not let a recogniser or a delayed start that outlives the screen
+        // send a command while the app is in the background.
+        removePendingVoiceCallbacks()
+        stopVoiceLevelAnimation()
+        binding.voiceWave.pauseAnimation()
         if (isListening) {
-            // Do not let a recogniser that outlives the screen send a command
-            // while the app is in the background.
             isListening = false
             recognizer?.cancel()
             resetVoiceUi()
@@ -116,6 +148,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        removePendingVoiceCallbacks()
+        stopVoiceLevelAnimation()
         recognizer?.destroy()
         recognizer = null
         tts?.stop()
@@ -501,7 +535,28 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ voice
 
+    private fun configureVoiceAnimation() {
+        val tint: ColorFilter = PorterDuffColorFilter(
+            ContextCompat.getColor(this, R.color.md_primary),
+            PorterDuff.Mode.SRC_IN,
+        )
+        binding.voiceWave.addValueCallback(
+            KeyPath("**"),
+            LottieProperty.COLOR_FILTER,
+            LottieValueCallback<ColorFilter>(tint),
+        )
+        binding.voiceWave.setFailureListener { error ->
+            Log.e(VOICE_TAG, "Ses animasyonu yüklenemedi", error)
+        }
+        binding.voiceWave.progress = 0f
+        binding.voiceWave.alpha = 0.45f
+    }
+
     private fun requestMicrophone() {
+        if (isListening) {
+            cancelListening()
+            return
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -512,6 +567,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startListening() {
+        if (isListening) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             showMessage(getString(R.string.voice_unavailable), MessageKind.ERROR)
             return
@@ -519,77 +575,331 @@ class MainActivity : AppCompatActivity() {
         // The app speaks command results aloud. If the microphone is opened
         // while TTS is still talking, the recogniser can hear the app itself
         // (for example "Mutfak ve Oturma odası temizleniyor") and send the
-        // same command again. Always silence TTS before listening.
+        // same command again. Silence TTS and give the audio route a moment
+        // to settle before opening the microphone.
         tts?.stop()
         clearMessage()
-        setVoiceUi(VoiceWaveView.State.LISTENING, R.string.speak_button_listening)
+        isListening = true
+        lastPartialTranscript = null
+        partialHeardAt = 0L
+        resetVoiceLevel()
+        setVoiceUi(VoiceUiState.LISTENING, R.string.speak_button_listening)
         binding.heardText.setText(R.string.voice_listening)
-        if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
-                it.setRecognitionListener(recognitionListener)
+        binding.micButton.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+
+        removePendingVoiceCallbacks()
+        pendingListenStart = Runnable {
+            pendingListenStart = null
+            if (isListening) beginRecognition()
+        }.also { mainHandler.postDelayed(it, TTS_SETTLE_MS) }
+        listenTimeout = Runnable {
+            if (isListening) {
+                isListening = false
+                recognizer?.cancel()
+                resetVoiceUi()
+                binding.heardText.setText(R.string.speak_hint)
+                showMessage(getString(R.string.voice_timeout), MessageKind.ERROR)
             }
+        }.also { mainHandler.postDelayed(it, LISTEN_TIMEOUT_MS) }
+    }
+
+    private fun beginRecognition() {
+        if (!isListening) return
+        try {
+            ensureRecognizer()
+            recognizer?.startListening(buildRecognizerIntent())
+            Log.d(VOICE_TAG, "Dinleme başladı (Google=$recognizerUsesGoogle)")
+        } catch (error: Exception) {
+            Log.e(VOICE_TAG, "Dinleme başlatılamadı", error)
+            isListening = false
+            resetVoiceUi()
+            binding.heardText.setText(R.string.speak_hint)
+            showMessage(getString(R.string.voice_error), MessageKind.ERROR)
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    }
+
+    private fun buildRecognizerIntent(): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.speak_hint))
+            // The defaults are short on some phones and cut the command off
+            // after the first word. These values are a request; a recogniser
+            // may ignore them, but they do not break the standard flow.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2_200L)
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                2_200L,
+            )
         }
-        isListening = true
-        recognizer?.startListening(intent)
+
+    private fun ensureRecognizer() {
+        if (recognizer != null) return
+        val preferred = if (forceDefaultRecognizer) null else preferredRecognizerComponent()
+        if (preferred != null) {
+            try {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this, preferred)
+                recognizerUsesGoogle = true
+                Log.i(VOICE_TAG, "Tanıyıcı: ${preferred.flattenToShortString()}")
+            } catch (error: Exception) {
+                Log.w(VOICE_TAG, "Google tanıyıcı açılamadı", error)
+                recognizer = null
+            }
+        }
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizerUsesGoogle = false
+            Log.i(VOICE_TAG, "Varsayılan tanıyıcı kullanılıyor")
+        }
+        recognizer?.setRecognitionListener(recognitionListener)
     }
 
-    private fun setVoiceUi(state: VoiceWaveView.State, buttonText: Int) {
-        binding.voiceWave.setState(state)
+    /**
+     * Some phones expose an OEM speech service as the default one. That
+     * service can return ERROR_NO_MATCH even for clear Turkish speech. Prefer
+     * Google's recogniser when it is installed, and fall back to the default
+     * if creating it fails.
+     */
+    private fun preferredRecognizerComponent(): ComponentName? {
+        val services = try {
+            packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+        } catch (error: Exception) {
+            Log.w(VOICE_TAG, "Konuşma servisleri sorgulanamadı", error)
+            emptyList()
+        }
+        // Prefer the full Google app recogniser. The on-device
+        // com.google.android.as service is only a last resort: on some
+        // devices it has a smaller language set and returns
+        // ERROR_LANGUAGE_NOT_SUPPORTED for Turkish.
+        val google = services.firstOrNull { info ->
+            val packageName = info.serviceInfo.packageName
+            packageName == "com.google.android.googlequicksearchbox" ||
+                packageName == "com.google.android.voicesearch" ||
+                info.serviceInfo.name.contains("GoogleRecognitionService", ignoreCase = true)
+        } ?: services.firstOrNull {
+            it.serviceInfo.packageName == "com.google.android.as"
+        }
+        return google?.let {
+            ComponentName(it.serviceInfo.packageName, it.serviceInfo.name)
+        }
+    }
+
+    private fun recreateRecognizerWithDefault() {
+        forceDefaultRecognizer = true
+        recognizer?.destroy()
+        recognizer = null
+        recognizerUsesGoogle = false
+        Log.i(VOICE_TAG, "Varsayılan tanıyıcıya geçildi")
+    }
+
+    private fun cancelListening() {
+        if (!isListening) return
+        isListening = false
+        recognizer?.cancel()
+        removePendingVoiceCallbacks()
+        resetVoiceUi()
+        binding.heardText.setText(R.string.speak_hint)
+        clearMessage()
+        binding.micButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private fun finishListening() {
+        isListening = false
+        removePendingVoiceCallbacks()
+        resetVoiceUi()
+    }
+
+    private fun removePendingVoiceCallbacks() {
+        pendingListenStart?.let(mainHandler::removeCallbacks)
+        pendingListenStart = null
+        listenTimeout?.let(mainHandler::removeCallbacks)
+        listenTimeout = null
+    }
+
+    private fun resetVoiceLevel() {
+        voiceLevel = 0f
+        targetVoiceLevel = 0f
+        lastRmsAt = 0L
+    }
+
+    private fun setVoiceUi(state: VoiceUiState, buttonText: Int) {
+        if (voiceState == state && voiceButtonText == buttonText) {
+            if (state != VoiceUiState.IDLE) {
+                if (!binding.voiceWave.isAnimating) binding.voiceWave.playAnimation()
+                startVoiceLevelAnimation()
+            }
+            return
+        }
+        voiceState = state
+        voiceButtonText = buttonText
         binding.micButton.setText(buttonText)
-        if (state == VoiceWaveView.State.LISTENING) {
-            binding.micButton.animate().cancel()
-            binding.micButton.scaleX = 1f
-            binding.micButton.scaleY = 1f
-        } else {
-            binding.micButton.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(180L)
-                .start()
+        binding.micButton.contentDescription = getString(
+            if (state == VoiceUiState.IDLE) R.string.cd_mic_button else R.string.cd_mic_cancel,
+        )
+        when (state) {
+            VoiceUiState.IDLE -> {
+                stopVoiceLevelAnimation()
+                binding.voiceWave.pauseAnimation()
+                binding.voiceWave.progress = 0f
+                binding.voiceWave.scaleX = 1f
+                binding.voiceWave.scaleY = 1f
+                binding.voiceWave.alpha = 0.45f
+                binding.voiceWave.speed = 1f
+            }
+
+            VoiceUiState.LISTENING -> {
+                binding.voiceWave.speed = 1f
+                binding.voiceWave.alpha = 0.95f
+                if (!binding.voiceWave.isAnimating) binding.voiceWave.playAnimation()
+                startVoiceLevelAnimation()
+            }
+
+            VoiceUiState.PROCESSING -> {
+                binding.voiceWave.speed = 0.8f
+                binding.voiceWave.alpha = 0.8f
+                if (!binding.voiceWave.isAnimating) binding.voiceWave.playAnimation()
+                startVoiceLevelAnimation()
+            }
         }
     }
 
     private fun resetVoiceUi() {
-        setVoiceUi(VoiceWaveView.State.IDLE, R.string.speak_button)
+        setVoiceUi(VoiceUiState.IDLE, R.string.speak_button)
+    }
+
+    private fun startVoiceLevelAnimation() {
+        if (voiceAnimator != null) return
+        voiceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1_000L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                // If RMS updates stop (for example while the recogniser is
+                // finishing), let the wave settle instead of freezing.
+                if (SystemClock.uptimeMillis() - lastRmsAt > 380L) {
+                    targetVoiceLevel *= 0.90f
+                }
+                val response = if (targetVoiceLevel > voiceLevel) 0.32f else 0.14f
+                voiceLevel += (targetVoiceLevel - voiceLevel) * response
+                applyVoiceLevel()
+            }
+            start()
+        }
+    }
+
+    private fun applyVoiceLevel() {
+        // Only the animation is scaled. The button below stays fixed, so
+        // repeated RMS callbacks cannot make it grow, shrink or jitter.
+        binding.voiceWave.scaleX = 0.98f + voiceLevel * 0.14f
+        binding.voiceWave.scaleY = 0.96f + voiceLevel * 0.22f
+        binding.voiceWave.alpha = 0.78f + voiceLevel * 0.22f
+    }
+
+    private fun stopVoiceLevelAnimation() {
+        voiceAnimator?.cancel()
+        voiceAnimator = null
+        resetVoiceLevel()
+    }
+
+    private fun onVoiceRms(rmsDb: Float) {
+        if (!isListening) return
+        targetVoiceLevel = VoiceLevel.normalize(rmsDb)
+        lastRmsAt = SystemClock.uptimeMillis()
+    }
+
+    private fun transcriptFrom(bundle: Bundle?): String {
+        val recognized = bundle
+            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        val unstable = bundle
+            ?.getStringArrayList(UNSTABLE_TEXT)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        val merged = when {
+            recognized.isBlank() -> unstable
+            unstable.isBlank() -> recognized
+            recognized.endsWith(unstable, ignoreCase = true) -> recognized
+            else -> "$recognized $unstable"
+        }
+        return merged.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun errorName(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "ERROR_AUDIO"
+        SpeechRecognizer.ERROR_CLIENT -> "ERROR_CLIENT"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "ERROR_INSUFFICIENT_PERMISSIONS"
+        SpeechRecognizer.ERROR_NETWORK -> "ERROR_NETWORK"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ERROR_NETWORK_TIMEOUT"
+        SpeechRecognizer.ERROR_NO_MATCH -> "ERROR_NO_MATCH"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ERROR_RECOGNIZER_BUSY"
+        SpeechRecognizer.ERROR_SERVER -> "ERROR_SERVER"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ERROR_SPEECH_TIMEOUT"
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "ERROR_LANGUAGE_NOT_SUPPORTED"
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "ERROR_LANGUAGE_UNAVAILABLE"
+        else -> "ERROR_$error"
     }
 
     private val recognitionListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             if (!isListening) return
-            setVoiceUi(VoiceWaveView.State.LISTENING, R.string.speak_button_listening)
+            Log.d(VOICE_TAG, "onReadyForSpeech")
+            setVoiceUi(VoiceUiState.LISTENING, R.string.speak_button_listening)
         }
 
-        override fun onBeginningOfSpeech() = Unit
+        override fun onBeginningOfSpeech() {
+            if (!isListening) return
+            lastPartialTranscript = null
+            partialHeardAt = 0L
+            Log.d(VOICE_TAG, "onBeginningOfSpeech")
+        }
 
         override fun onRmsChanged(rmsdB: Float) {
-            if (!isListening) return
-            binding.voiceWave.setAmplitude(rmsdB)
-            // Let the button itself breathe with the user's voice, not just
-            // the waveform above it.
-            val pulse = 1f + VoiceWaveView.normalizedAmplitude(rmsdB) * 0.025f
-            binding.micButton.scaleX = pulse
-            binding.micButton.scaleY = pulse
+            onVoiceRms(rmsdB)
         }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
         override fun onEndOfSpeech() {
             if (!isListening) return
-            setVoiceUi(VoiceWaveView.State.PROCESSING, R.string.speak_button_processing)
+            Log.d(VOICE_TAG, "onEndOfSpeech")
+            setVoiceUi(VoiceUiState.PROCESSING, R.string.speak_button_processing)
         }
 
         override fun onError(error: Int) {
             if (!isListening) return
-            isListening = false
+            Log.w(VOICE_TAG, "onError: $error (${errorName(error)})")
+            val partial = lastPartialTranscript
+                ?.takeIf { it.length >= 2 }
+                ?.takeIf { SystemClock.uptimeMillis() - partialHeardAt < PARTIAL_MAX_AGE_MS }
+            // Some recognisers (especially offline) return a usable partial
+            // transcript and then ERROR_NO_MATCH. Do not throw that transcript
+            // away; it is often the user's complete command.
+            if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            ) {
+                if (partial != null) {
+                    finishListening()
+                    handleTranscript(partial)
+                    return
+                }
+            }
+
+            finishListening()
+            if (error == SpeechRecognizer.ERROR_CLIENT) {
+                if (recognizerUsesGoogle) {
+                    recreateRecognizerWithDefault()
+                } else {
+                    recognizer?.destroy()
+                    recognizer = null
+                }
+            }
             val message = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
@@ -605,9 +915,12 @@ class MainActivity : AppCompatActivity() {
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                     getString(R.string.voice_busy)
 
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+                -> getString(R.string.voice_language_missing)
+
                 else -> getString(R.string.voice_error)
             }
-            resetVoiceUi()
             if (binding.heardText.text.toString() == getString(R.string.voice_listening)) {
                 binding.heardText.setText(R.string.speak_hint)
             }
@@ -616,11 +929,18 @@ class MainActivity : AppCompatActivity() {
 
         override fun onResults(results: Bundle?) {
             if (!isListening) return
-            isListening = false
-            val texts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val transcript = texts?.firstOrNull()?.trim().orEmpty()
-            resetVoiceUi()
-            if (transcript.isBlank()) {
+            val finalTranscript = transcriptFrom(results)
+            val partialTranscript = lastPartialTranscript.orEmpty()
+            // A final one-character result is usually noise. If a longer
+            // partial transcript arrived during the same utterance, prefer it.
+            val transcript = when {
+                finalTranscript.length >= 2 -> finalTranscript
+                partialTranscript.length >= 2 -> partialTranscript
+                else -> finalTranscript
+            }
+            Log.d(VOICE_TAG, "onResults: '$transcript'")
+            finishListening()
+            if (transcript.length < 2) {
                 binding.heardText.setText(R.string.speak_hint)
                 showMessage(getString(R.string.voice_no_match), MessageKind.ERROR)
                 return
@@ -630,11 +950,12 @@ class MainActivity : AppCompatActivity() {
 
         override fun onPartialResults(partialResults: Bundle?) {
             if (!isListening) return
-            val texts = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val partial = texts?.firstOrNull()?.trim().orEmpty()
-            if (partial.isNotBlank()) {
-                binding.heardText.text = getString(R.string.heard_format, partial)
-            }
+            val partial = transcriptFrom(partialResults)
+            if (partial.isBlank()) return
+            lastPartialTranscript = partial
+            partialHeardAt = SystemClock.uptimeMillis()
+            binding.heardText.text = getString(R.string.heard_format, partial)
+            Log.d(VOICE_TAG, "onPartialResults: '$partial'")
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -773,7 +1094,14 @@ class MainActivity : AppCompatActivity() {
 
     private enum class MessageKind { INFO, SUCCESS, ERROR }
 
+    private enum class VoiceUiState { IDLE, LISTENING, PROCESSING }
+
     private companion object {
         const val STATUS_POLL_MS = 20_000L
+        const val VOICE_TAG = "RobesmaVoice"
+        const val TTS_SETTLE_MS = 280L
+        const val LISTEN_TIMEOUT_MS = 20_000L
+        const val PARTIAL_MAX_AGE_MS = 15_000L
+        const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
     }
 }

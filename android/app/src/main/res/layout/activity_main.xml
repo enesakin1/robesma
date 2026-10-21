@@ -130,11 +130,15 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <com.robesma.app.ui.VoiceWaveView
+                <com.airbnb.lottie.LottieAnimationView
                     android:id="@+id/voiceWave"
                     android:layout_width="match_parent"
                     android:layout_height="96dp"
-                    android:layout_marginTop="2dp" />
+                    android:layout_marginTop="2dp"
+                    android:importantForAccessibility="no"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true"
+                    app:lottie_rawRes="@raw/voice_wave" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/micButton"
@@ -354,5 +358,15 @@
             android:layout_marginTop="14dp"
             android:text="@string/action_settings"
             app:icon="@drawable/ic_settings" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:gravity="center"
+            android:lineSpacingExtra="2dp"
+            android:text="@string/credits"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="11sp" />
     </LinearLayout>
 </ScrollView>

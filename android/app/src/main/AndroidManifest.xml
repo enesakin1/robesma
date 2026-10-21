@@ -4,6 +4,16 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Needed on Android 11+ to find the Google speech recognition
+         service. Without this query the app can only see the default
+         recogniser, which on some phones is an OEM service with poor
+         Turkish support. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".RobesmaApp"
         android:allowBackup="false"
