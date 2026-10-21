@@ -915,6 +915,8 @@ class MainActivity : AppCompatActivity() {
                         // this microphone/language better.
                         if (noMatchAttempts >= 2) recreateRecognizerWithDefault()
                     }
+
+                    else -> Unit
                 }
             }
             val message = when (error) {
