@@ -671,17 +671,16 @@ class MainActivity : AppCompatActivity() {
             Log.w(VOICE_TAG, "Konuşma servisleri sorgulanamadı", error)
             emptyList()
         }
-        // Prefer the full Google app recogniser. The on-device
-        // com.google.android.as service is only a last resort: on some
-        // devices it has a smaller language set and returns
-        // ERROR_LANGUAGE_NOT_SUPPORTED for Turkish.
+        // Prefer the full Google app recogniser. Do not force arbitrary
+        // Google services such as the on-device com.google.android.as:
+        // they can have a smaller language set and return
+        // ERROR_LANGUAGE_NOT_SUPPORTED for Turkish. If the full Google app
+        // is not installed, return null and let Android use its default.
         val google = services.firstOrNull { info ->
             val packageName = info.serviceInfo.packageName
             packageName == "com.google.android.googlequicksearchbox" ||
                 packageName == "com.google.android.voicesearch" ||
                 info.serviceInfo.name.contains("GoogleRecognitionService", ignoreCase = true)
-        } ?: services.firstOrNull {
-            it.serviceInfo.packageName == "com.google.android.as"
         }
         return google?.let {
             ComponentName(it.serviceInfo.packageName, it.serviceInfo.name)
