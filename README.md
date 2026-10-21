@@ -1,8 +1,8 @@
 # Robesma — Türkçe Sesli Roborock Q7 Max Kontrolü
 
-> **Sürüm:** 1.1.1 (`versionCode 3`) — dostça komut geri bildirimleri,
-> sesli yanıtın mikrofona yansımasını önleyen düzeltme ve kaldırmadan güncelleme
-> talimatı.
+> **Sürüm:** 1.1.2 (`versionCode 4`) — "Konuş" düğmesinde ses seviyesine tepki
+> veren dalga animasyonu, dinlerken canlı algılanan cümle ve dostça komut
+> geri bildirimleri. Güncelleme, uygulamayı kaldırmadan üzerine kurulur.
 
 Robesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
 süpürgesini büyük düğmelerle veya **Türkçe sesli komutlarla** kullanmasını sağlar.
@@ -272,8 +272,8 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 **Güncelleme yaparken uygulamayı kaldırmayın.** Yeni APK'yı mevcut uygulamanın
 **üzerine** kurun: `adb install -r ...` veya APK dosyasına dokunup **Güncelle**'yi
 seçin. Böylece sunucu adresi, jeton ve Roborock oturumu korunur; yeniden kurulum
-gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 3`,
-`versionName 1.1.1`).
+gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 4`,
+`versionName 1.1.2`).
 
 - Aynı paket adı (`com.robesma.app`) ve **aynı imza anahtarı** kullanılmalıdır.
   Debug APK'lar aynı bilgisayarda aynı debug anahtarıyla imzalandığı sürece
@@ -335,7 +335,10 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 ### Ana ekran
 
 - Üstte renkli durum noktası, **durum**, **pil yüzdesi ve pil çubuğu**.
-- Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`).
+- Büyük **"Konuş"** düğmesi (Türkçe `tr-TR`). Dinlerken düğmenin üstündeki
+  dalga ses seviyesiyle yükselir, düğme hafifçe büyür ve algılanan cümle alttaki
+  kartta canlı olarak görünür. "Dinliyorum…" / "Anlaşılıyor…" durumları yazıyla da
+  belirtilir.
 - Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
   Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
 - **Tüm evi temizle** (onay ister), **Oda seç**, **Yenile**,
@@ -406,7 +409,7 @@ kullanılır.
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (43 test)
+# Android birim testleri (46 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -422,10 +425,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
   harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
   kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
-- **Android (43):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+- **Android (46):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
   kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (26: 11 zorunlu komut +
   varyantlar + hata durumları + gerçek robot oda adları), oda adı birleştirme
-  (4: tek/iki/üç/boş oda).
+  (4: tek/iki/üç/boş oda), ses dalgası RMS eşlemesi (3: alt/orta/üst aralık).
 
 ### Test edilen (mock/fake ile)
 
@@ -442,6 +445,9 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - Şifreli depolama (Fernet) ve jeton özeti.
 - Olay döngüsünün `add_reader`/`add_writer` desteklemesi (Windows'ta robot
   bağlantısını kıran hata için regresyon testi).
+- Android emülatöründe yeni ses paneli: dinleme durumunda düğme metni
+  "Dinliyorum…", canlı yönlendirme metni ve dalga görünümü; temizlik komutu
+  gönderilmedi.
 
 ### Gerçek hesapla **canlı doğrulanan** noktalar (yalnızca okuma)
 
@@ -465,6 +471,9 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   denenmedi; yalnızca destek bayrağı okundu.
 - Komut doğrulama gecikmelerinin gerçek zamanlaması.
 - Telefonda gerçek `tr-TR` ses tanıma ve TTS çıktısı.
+- Gerçek telefonda ses dalgasının mikrofon seviyesine tepkisi ve canlı ara
+  metnin (`onPartialResults`) görünmesi. Emülatörde dinleme durumu görüldü;
+  gerçek mikrofon sesiyle ölçülmedi.
 - Bulut sunucusuna telefonla eşleştirme ve uçtan uca kullanım: sunucu canlı ve
   HTTPS doğrulandı, ancak telefon eşleştirmesi henüz yapılmadı.
 - Q7 Max dışındaki modeller.

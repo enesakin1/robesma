@@ -26,6 +26,7 @@ import com.robesma.app.net.CommandResult
 import com.robesma.app.net.RobotStatus
 import com.robesma.app.net.Room
 import com.robesma.app.net.SecureStore
+import com.robesma.app.ui.VoiceWaveView
 import com.robesma.app.voice.RoomNameFormatter
 import com.robesma.app.voice.VoiceCommand
 import com.robesma.app.voice.VoiceCommandParser
@@ -47,12 +48,16 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pollJob: Job? = null
+    private var isListening = false
+    private var refreshing = false
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 startListening()
             } else {
+                resetVoiceUi()
+                binding.heardText.setText(R.string.speak_hint)
                 showMessage(getString(R.string.voice_permission_denied), MessageKind.ERROR)
             }
         }
@@ -99,6 +104,14 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         pollJob?.cancel()
         pollJob = null
+        if (isListening) {
+            // Do not let a recogniser that outlives the screen send a command
+            // while the app is in the background.
+            isListening = false
+            recognizer?.cancel()
+            resetVoiceUi()
+            binding.heardText.setText(R.string.speak_hint)
+        }
         super.onStop()
     }
 
@@ -133,9 +146,10 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ data
 
     private fun refreshAll() {
-        if (busy) return
+        if (busy || refreshing) return
         lifecycleScope.launch {
-            setBusy(true)
+            refreshing = true
+            updateControlStates()
             try {
                 val status = try {
                     api.status()
@@ -152,13 +166,14 @@ class MainActivity : AppCompatActivity() {
                     handleError(error)
                 }
             } finally {
-                setBusy(false)
+                refreshing = false
+                updateControlStates()
             }
         }
     }
 
     private fun refreshStatusSilently() {
-        if (busy || !store.isPaired()) return
+        if (busy || refreshing || !store.isPaired()) return
         lifecycleScope.launch {
             try {
                 renderStatus(api.status())
@@ -216,6 +231,7 @@ class MainActivity : AppCompatActivity() {
             button.text = room.name
             button.contentDescription = getString(R.string.cd_room_button, room.name)
             button.isAllCaps = false
+            button.isEnabled = !busy && !refreshing
             button.layoutParams = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -238,9 +254,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun setBusy(value: Boolean) {
         busy = value
-        val enabled = !value
+        updateControlStates()
+    }
+
+    /**
+     * Voice input stays available during a read-only refresh, so the user can
+     * speak as soon as the screen opens. Actions that would change the robot
+     * stay disabled until both the refresh and any command finish.
+     */
+    private fun updateControlStates() {
+        val actionsEnabled = !busy && !refreshing
         listOf(
-            binding.micButton,
             binding.cleanAllButton,
             binding.dockButton,
             binding.pauseButton,
@@ -250,11 +274,12 @@ class MainActivity : AppCompatActivity() {
             binding.refreshButton,
             binding.pickRoomButton,
             binding.settingsButton,
-        ).forEach { it.isEnabled = enabled }
+        ).forEach { it.isEnabled = actionsEnabled }
+        binding.micButton.isEnabled = !busy
         for (rowIndex in 0 until binding.roomContainer.childCount) {
             val row = binding.roomContainer.getChildAt(rowIndex) as? LinearLayout ?: continue
             for (childIndex in 0 until row.childCount) {
-                row.getChildAt(childIndex).isEnabled = enabled
+                row.getChildAt(childIndex).isEnabled = actionsEnabled
             }
         }
     }
@@ -496,6 +521,9 @@ class MainActivity : AppCompatActivity() {
         // (for example "Mutfak ve Oturma odası temizleniyor") and send the
         // same command again. Always silence TTS before listening.
         tts?.stop()
+        clearMessage()
+        setVoiceUi(VoiceWaveView.State.LISTENING, R.string.speak_button_listening)
+        binding.heardText.setText(R.string.voice_listening)
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
                 it.setRecognitionListener(recognitionListener)
@@ -507,29 +535,61 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, "tr-TR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.speak_hint))
         }
-        showMessage(getString(R.string.voice_listening), MessageKind.INFO)
+        isListening = true
         recognizer?.startListening(intent)
+    }
+
+    private fun setVoiceUi(state: VoiceWaveView.State, buttonText: Int) {
+        binding.voiceWave.setState(state)
+        binding.micButton.setText(buttonText)
+        if (state == VoiceWaveView.State.LISTENING) {
+            binding.micButton.animate().cancel()
+            binding.micButton.scaleX = 1f
+            binding.micButton.scaleY = 1f
+        } else {
+            binding.micButton.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(180L)
+                .start()
+        }
+    }
+
+    private fun resetVoiceUi() {
+        setVoiceUi(VoiceWaveView.State.IDLE, R.string.speak_button)
     }
 
     private val recognitionListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
-            showMessage(getString(R.string.voice_listening), MessageKind.INFO)
+            if (!isListening) return
+            setVoiceUi(VoiceWaveView.State.LISTENING, R.string.speak_button_listening)
         }
 
         override fun onBeginningOfSpeech() = Unit
 
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            if (!isListening) return
+            binding.voiceWave.setAmplitude(rmsdB)
+            // Let the button itself breathe with the user's voice, not just
+            // the waveform above it.
+            val pulse = 1f + VoiceWaveView.normalizedAmplitude(rmsdB) * 0.025f
+            binding.micButton.scaleX = pulse
+            binding.micButton.scaleY = pulse
+        }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
         override fun onEndOfSpeech() {
-            showMessage(getString(R.string.voice_processing), MessageKind.INFO)
+            if (!isListening) return
+            setVoiceUi(VoiceWaveView.State.PROCESSING, R.string.speak_button_processing)
         }
 
         override fun onError(error: Int) {
+            if (!isListening) return
+            isListening = false
             val message = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
@@ -547,20 +607,35 @@ class MainActivity : AppCompatActivity() {
 
                 else -> getString(R.string.voice_error)
             }
+            resetVoiceUi()
+            if (binding.heardText.text.toString() == getString(R.string.voice_listening)) {
+                binding.heardText.setText(R.string.speak_hint)
+            }
             showMessage(message, MessageKind.ERROR)
         }
 
         override fun onResults(results: Bundle?) {
+            if (!isListening) return
+            isListening = false
             val texts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val transcript = texts?.firstOrNull()?.trim().orEmpty()
+            resetVoiceUi()
             if (transcript.isBlank()) {
+                binding.heardText.setText(R.string.speak_hint)
                 showMessage(getString(R.string.voice_no_match), MessageKind.ERROR)
                 return
             }
             handleTranscript(transcript)
         }
 
-        override fun onPartialResults(partialResults: Bundle?) = Unit
+        override fun onPartialResults(partialResults: Bundle?) {
+            if (!isListening) return
+            val texts = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            val partial = texts?.firstOrNull()?.trim().orEmpty()
+            if (partial.isNotBlank()) {
+                binding.heardText.text = getString(R.string.heard_format, partial)
+            }
+        }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
@@ -667,7 +742,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun clearMessage() {
+        binding.messageText.text = ""
+        binding.messageIcon.visibility = View.GONE
+    }
+
     private fun showMessage(text: String, kind: MessageKind) {
+        binding.messageIcon.visibility = View.VISIBLE
         binding.messageText.text = text
         val colorRes = when (kind) {
             MessageKind.INFO -> R.color.message_info

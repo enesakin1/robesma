@@ -9,7 +9,10 @@
     <string name="battery_unknown">Pil: —</string>
     <string name="battery_format">Pil: %1$d%%</string>
     <string name="speak_button">Konuş</string>
-    <string name="speak_hint">Ne yapmamı istersin? Örneğin: “Salonu temizle.”</string>
+    <string name="speak_button_listening">Dinliyorum…</string>
+    <string name="speak_button_processing">Anlaşılıyor…</string>
+    <string name="speak_hint">Ne yapmamı istersin? Örneğin: "Oturma odasını temizle."</string>
+    <string name="voice_section_label">SESLİ KOMUT</string>
     <string name="heard_format">Duyduğum: “%1$s”</string>
     <string name="rooms_title">Odalar</string>
     <string name="section_cleaning">Temizlik</string>
@@ -54,7 +57,6 @@
 
     <!-- Voice -->
     <string name="voice_listening">Dinliyorum… Şimdi konuşun.</string>
-    <string name="voice_processing">Anlaşılıyor…</string>
     <string name="voice_unavailable">Bu telefonda sesli tanıma kapalı. Lütfen düğmeleri kullanın.</string>
     <string name="voice_no_match">Sizi anlayamadım. Lütfen tekrar söyleyin veya düğmeleri kullanın.</string>
     <string name="voice_no_internet">Sesli tanıma için internet bağlantısı gerekiyor.</string>
