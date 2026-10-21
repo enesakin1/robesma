@@ -147,9 +147,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshAll() {
         if (busy || refreshing) return
+        refreshing = true
+        updateControlStates()
         lifecycleScope.launch {
-            refreshing = true
-            updateControlStates()
             try {
                 val status = try {
                     api.status()
