@@ -330,12 +330,20 @@ gerçek cihazdaki sonucu, yeni haritanın eskisinin yerine geçme biçimi.
 - [x] Oda temizliğinde oda adları birleştirilir: "Mutfak ve Salon temizleniyor."
       (tek/iki/üç ve daha fazla oda için test edildi).
 - [x] Komut henüz doğrulanmadıysa daha ölçülü "temizlik komutu gönderildi" metni.
-- [x] Android `versionCode 2`, `versionName 1.1.0`; README'ye "kaldırmadan üzerine
+- [x] Android `versionCode 3`, `versionName 1.1.1`; README'ye "kaldırmadan üzerine
       kurma" ve jetonun kaldırmayla silinmesi açıklaması eklendi.
-- [x] Testler: `pytest` 47, Gradle 41, lint 0 hata, `assembleDebug` başarılı.
+- [x] **Sesli yanıt düzeltmesi:** mikrofon açılırken TTS susturulur; uygulamanın
+      kendi söylediği "Mutfak ve Oturma odası temizleniyor." cümlesinin tekrar
+      komut olarak algılanıp 409 üretmesi engellenir.
+- [x] Komut reddedilirse hata mesajı da sesli okunur; `DEVICE_BUSY` durumunda
+      backend'in açıklaması kullanılır ("Robot zaten temizlik yapıyor. Yeni bir
+      temizlik için önce durdurun.").
+- [x] Gerçek robot oda adlarıyla ("Mutfağı", "Antreyi", "Çalışma odasını",
+      "Ebeveyn yatak odasını", "Oturma odası") sesli eşleme test edildi.
+- [x] Testler: `pytest` 48, Gradle 43, lint 0 hata, `assembleDebug` başarılı.
 
-**Kapı:** Dostça metinler birim testleriyle; güncelleme talimatı README ile doğrulandı.
-Fiziksel komut gönderilmedi.
+**Kapı:** Dostça metinler ve gerçek oda adları birim testleriyle; güncelleme talimatı
+README ile doğrulandı. Fiziksel komut gönderilmedi.
 
 ---
 
@@ -369,7 +377,7 @@ Fiziksel komut gönderilmedi.
 | 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
 | 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-20 | Oracle Always Free VM'de gerçek kurulum + HTTPS doğrulandı; GCP alternatifi belgeli |
 | 9 — Harita yenileme | ✅ Tamam | 2026-10-20 | `del_map` + `app_start_build_map`; düğme + sesli komut + onay; mock test; fiziksel denenmedi |
-| 10 — Dostça geri bildirim | ✅ Tamam | 2026-10-21 | Eyleme özel mesajlar, oda adları, sürüm 1.1.0; pytest 47, Gradle 41 |
+| 10 — Dostça geri bildirim | ✅ Tamam | 2026-10-21 | Eyleme özel mesajlar, oda adları, TTS yankı düzeltmesi, sürüm 1.1.1; pytest 48, Gradle 43 |
 
 **Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
 durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
@@ -408,3 +416,4 @@ Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 | 2026-10-20 | 4 | **Arayüz yenilemesi:** tam Material 3 renk paleti (açık + koyu tema), vektör simgeler, renkli durum noktası ve pil çubuğu, bilgi/başarı/hata simgeli mesajlar, "Temizlik" ve "Kontrol" olarak gruplanmış düğmeler, kart tabanlı kurulum ekranı; "İstasyona dön" ve "Durdur" etiketleri tek satıra indirildi. Emülatörde (Pixel 8, API 35) açık/koyu temada gerçek durum ve oda verisiyle görsel doğrulandı; 36 birim testi ve lint yeşil. |
 | 2026-10-20 | 9 | **Harita yenileme:** `POST /api/v1/commands/remap` (`del_map` + `app_start_build_map`), "Kontrol" altında **Yeniden haritalandır** düğmesi ve onay diyaloğu; "yeniden haritalandır", "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat" vb. sesli komutlar. Fiziksel komut gönderilmedi; canlı okumada `quick_map_builder=True`, `map_flag=0` doğrulandı. pytest 46, Gradle 37, lint 0 hata, `assembleDebug` başarılı. |
 | 2026-10-21 | 10 | **Dostça geri bildirim:** başarı mesajları eyleme özel ("Mutfak ve Salon temizleniyor.", "Robot istasyona dönüyor."); teknik "robota ulaştı / doğrulandı" ifadeleri kaldırıldı. Oda adı birleştirme ve başarı mesajı testleri eklendi. Android `1.1.0` (`versionCode 2`); README'ye kaldırmadan üzerine kurma ve jetonun kaldırmayla silinmesi notu. pytest 47, Gradle 41, lint 0 hata. |
+| 2026-10-21 | 10 | **Sesli komut düzeltmesi:** mikrofon açılırken TTS susturuluyor; uygulamanın kendi oda adlı yanıtını duyup aynı komutu tekrar göndermesi engellendi. Reddedilen komutlar sesli okunuyor; `DEVICE_BUSY` mesajı açıklayıcı. Gerçek robot oda adlarıyla eşleme testi. Android `1.1.1` (`versionCode 3`); pytest 48, Gradle 43, lint 0 hata. |

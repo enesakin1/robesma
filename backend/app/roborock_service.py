@@ -638,7 +638,9 @@ class RoborockService:
         if is_paused(state_code):
             raise invalid_state("Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin.")
         if is_cleaning(state_code):
-            raise device_busy("Robot zaten temizlik yapıyor.")
+            raise device_busy(
+                "Robot zaten temizlik yapıyor. Yeni bir temizlik için önce durdurun."
+            )
 
         if action == "clean_all":
             await self._send(device, RoborockCommand.APP_START)

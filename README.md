@@ -1,7 +1,8 @@
 # Robesma — Türkçe Sesli Roborock Q7 Max Kontrolü
 
-> **Sürüm:** 1.1.0 (`versionCode 2`) — dostça komut geri bildirimleri ve
-> kaldırmadan güncelleme talimatı.
+> **Sürüm:** 1.1.1 (`versionCode 3`) — dostça komut geri bildirimleri,
+> sesli yanıtın mikrofona yansımasını önleyen düzeltme ve kaldırmadan güncelleme
+> talimatı.
 
 Robesma, teknolojiye aşina olmayan bir kullanıcının **Roborock Q7 Max** robot
 süpürgesini büyük düğmelerle veya **Türkçe sesli komutlarla** kullanmasını sağlar.
@@ -66,7 +67,7 @@ robesma/
   backend/                  FastAPI + python-roborock
     app/                    config, errors, security, db, models,
                             turkish, roborock_service, main
-    tests/                  47 pytest testi (mock/fake)
+    tests/                  48 pytest testi (mock/fake)
     requirements.txt        requirements-dev.txt  pytest.ini
     Dockerfile              .env.example
   deploy/                   Ücretsiz sunucu kiti (Oracle Always Free)
@@ -82,7 +83,7 @@ robesma/
       SetupActivity.kt      Kurulum sihirbazı (eşleştirme + giriş)
       net/                  ApiClient, SecureStore, modeller
       voice/                TextNormalizer, RoomMatcher, VoiceCommandParser
-    app/src/test/java/...   41 Kotlin birim testi
+    app/src/test/java/...   43 Kotlin birim testi
     gradlew / gradlew.bat   Gradle wrapper (8.7)
     local.properties        (yerel, commit edilmez)
 ```
@@ -271,8 +272,8 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 **Güncelleme yaparken uygulamayı kaldırmayın.** Yeni APK'yı mevcut uygulamanın
 **üzerine** kurun: `adb install -r ...` veya APK dosyasına dokunup **Güncelle**'yi
 seçin. Böylece sunucu adresi, jeton ve Roborock oturumu korunur; yeniden kurulum
-gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 2`,
-`versionName 1.1.0`).
+gerekmez. Her sürümde `versionCode` artırılır (bu sürüm: `versionCode 3`,
+`versionName 1.1.1`).
 
 - Aynı paket adı (`com.robesma.app`) ve **aynı imza anahtarı** kullanılmalıdır.
   Debug APK'lar aynı bilgisayarda aynı debug anahtarıyla imzalandığı sürece
@@ -377,6 +378,8 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 | Zaten şarjda/istasyonda | Komut gönderilmez, "zaten istasyonda" denir |
 | Zaten duraklatılmış | "Devam et" güvenle çalışır; aksi halde reddedilir |
 | Yinelenen dokunuş | İşlem sürerken tüm düğmeler devre dışı |
+| Temizlik sürerken yeni oda komutu | 409: "Robot zaten temizlik yapıyor. Yeni bir temizlik için önce durdurun." |
+| Uygulama kendi sesli yanıtını duyması | Mikrofon açılırken TTS susturulur; sesli yanıt tekrar komut olarak algılanmaz (v1.1.1) |
 | İnternet/arka uç yok | "Sunucuya ulaşılamıyor..." |
 | Mikrofon izni yok | Uygulama çalışır; düğmeler kullanılabilir |
 | Ses tanıma kapalı | "Bu telefonda sesli tanıma kapalı" |
@@ -399,11 +402,11 @@ kullanılır.
 ### Komutlar
 
 ```powershell
-# Arka uç (47 test)
+# Arka uç (48 test)
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (41 test)
+# Android birim testleri (43 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -411,7 +414,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ### Kapsam
 
-- **Arka uç (47):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
+- **Arka uç (48):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
   olması, çıkış, durum/pil, dinamik odalar, oda adı, tüm komutlar, hata eşlemesi
   (401/403/409/422/502/503/504), şifreli oturum, Q7 önceliği, belirsiz cihaz,
   oturum süresi, zaman aşımı, çevrimdışı, sınırlandırılmış cihaz keşfi
@@ -419,9 +422,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
   harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
   kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
-- **Android (41):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
-  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (24: 11 zorunlu komut +
-  varyantlar + hata durumları), oda adı birleştirme (4: tek/iki/üç/boş oda).
+- **Android (43):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (26: 11 zorunlu komut +
+  varyantlar + hata durumları + gerçek robot oda adları), oda adı birleştirme
+  (4: tek/iki/üç/boş oda).
 
 ### Test edilen (mock/fake ile)
 

@@ -211,6 +211,19 @@ async def test_remap_clears_custom_room_names(settings: Settings) -> None:
 
 
 @pytest.mark.asyncio
+async def test_new_cleaning_is_rejected_with_actionable_message(settings: Settings) -> None:
+    service = make_service(settings)
+    service._send = AsyncMock()
+
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(object(), status(5), "clean_rooms", [16])
+
+    assert error.value.code == "DEVICE_BUSY"
+    assert "önce durdurun" in error.value.message
+    service._send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_remap_is_rejected_while_cleaning(settings: Settings) -> None:
     service = make_service(settings)
     service._send = AsyncMock()

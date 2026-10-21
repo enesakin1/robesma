@@ -491,6 +491,11 @@ class MainActivity : AppCompatActivity() {
             showMessage(getString(R.string.voice_unavailable), MessageKind.ERROR)
             return
         }
+        // The app speaks command results aloud. If the microphone is opened
+        // while TTS is still talking, the recogniser can hear the app itself
+        // (for example "Mutfak ve Oturma odası temizleniyor") and send the
+        // same command again. Always silence TTS before listening.
+        tts?.stop()
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
                 it.setRecognitionListener(recognitionListener)
@@ -647,12 +652,16 @@ class MainActivity : AppCompatActivity() {
         val text = when {
             error.isNetworkProblem -> getString(R.string.message_backend_unreachable)
             error.code == "DEVICE_OFFLINE" -> getString(R.string.message_offline_robot)
+            error.code == "DEVICE_BUSY" && error.message.isNotBlank() -> error.message
             error.code == "DEVICE_BUSY" -> getString(R.string.message_busy)
             error.isSessionProblem -> getString(R.string.message_session_expired)
             error.message.isNotBlank() -> error.message
             else -> getString(R.string.message_generic_error)
         }
         showMessage(text, MessageKind.ERROR)
+        // Voice users need to hear why a spoken command was rejected, not
+        // only see the red message on screen.
+        speak(text)
         if (error.isSessionProblem) {
             openSetup()
         }

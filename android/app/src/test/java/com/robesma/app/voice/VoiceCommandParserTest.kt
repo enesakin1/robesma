@@ -133,6 +133,39 @@ class VoiceCommandParserTest {
         assertEquals(listOf(17, 18, 19), roomIds(parse("salon, mutfak ve yatak odası")))
     }
 
+    @Test
+    fun `mutfak ve oturma odasini temizle matches both rooms`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+        val command = VoiceCommandParser.parse(
+            "mutfak ve oturma odasını temizle",
+            withLivingRoom,
+        )
+        assertEquals(listOf(18, 23), roomIds(command))
+    }
+
+    @Test
+    fun `real robot room names are matched from natural speech`() {
+        val actual = listOf(
+            Room(16, "Mutfağı", custom = false),
+            Room(17, "Antreyi", custom = false),
+            Room(18, "Çalışma odasını", custom = false),
+            Room(19, "Ebeveyn yatak odasını", custom = false),
+            Room(20, "Oturma odası", custom = false),
+        )
+        assertEquals(
+            listOf(16, 20),
+            roomIds(VoiceCommandParser.parse("mutfak ve oturma odasını temizle", actual)),
+        )
+        assertEquals(listOf(16), roomIds(VoiceCommandParser.parse("mutfağı temizle", actual)))
+        assertEquals(listOf(17), roomIds(VoiceCommandParser.parse("antreyi temizle", actual)))
+        assertEquals(listOf(18), roomIds(VoiceCommandParser.parse("çalışma odasını temizle", actual)))
+        assertEquals(
+            listOf(19),
+            roomIds(VoiceCommandParser.parse("ebeveyn yatak odasını temizle", actual)),
+        )
+        assertEquals(listOf(20), roomIds(VoiceCommandParser.parse("oturma odasını temizle", actual)))
+    }
+
     // --------------------------------------------------------- failure modes
 
     @Test
