@@ -146,6 +146,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/cd_mic_button"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="@string/speak_button"
                     app:icon="@drawable/ic_mic" />
 
