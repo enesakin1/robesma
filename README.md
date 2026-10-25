@@ -28,12 +28,13 @@ keşfedilir ve kullanıcı bunlara istediği Türkçe adı verebilir.
 | 3 | "Yatak odasını temizle." | Seçmeli tek oda temizliği | Uygulandı, mock ile test edildi |
 | 4 | "Şu odaları temizle: salon ve mutfak." | Çoklu oda seçmeli temizlik | Uygulandı, mock ile test edildi |
 | 5 | "Bütün evi temizle." | Tam ev temizliği (`app_start`), onay diyaloğu | Uygulandı, mock ile test edildi |
-| 6 | "Robotu istasyona gönder." | Şarj istasyonuna dönüş (`app_charge`) | Uygulandı, mock ile test edildi |
-| 7 | "Temizliği durdur." | Durdur (`app_stop`) | Uygulandı, mock ile test edildi |
-| 8 | "Temizliğe devam et." | Devam (`app_start`, **yalnızca duraklatılmışsa**) | Uygulandı, mock ile test edildi |
-| 9 | "Robotun durumunu söyle." | Durum + pil (TTS ile okunur) | Uygulandı, mock ile test edildi |
-| 10 | "Şarjı kaç?" | Pil yüzdesi (TTS ile okunur) | Uygulandı, mock ile test edildi |
-| 11 | "Yeniden haritalandır." / "Haritayı sil ve yeniden tara." | Mevcut haritayı sil (`del_map`) + hızlı haritalandırma (`app_start_build_map`), onay diyaloğu | Uygulandı, mock ile test edildi; fiziksel olarak denenmedi |
+| 6 | "Oturma odası hariç tüm odaları temizle." | Oda listesinden hariç tutulanlar çıkarılıp kalanlar seçmeli temizlenir (`app_segment_clean`), onay diyaloğu | Uygulandı, mock ile test edildi |
+| 7 | "Robotu istasyona gönder." | Şarj istasyonuna dönüş (`app_charge`) | Uygulandı, mock ile test edildi |
+| 8 | "Temizliği durdur." | Durdur (`app_stop`) | Uygulandı, mock ile test edildi |
+| 9 | "Temizliğe devam et." | Devam (`app_start`, **yalnızca duraklatılmışsa**) | Uygulandı, mock ile test edildi |
+| 10 | "Robotun durumunu söyle." | Durum + pil (TTS ile okunur) | Uygulandı, mock ile test edildi |
+| 11 | "Şarjı kaç?" | Pil yüzdesi (TTS ile okunur) | Uygulandı, mock ile test edildi |
+| 12 | "Yeniden haritalandır." / "Haritayı sil ve yeniden tara." | Mevcut haritayı sil (`del_map`) + hızlı haritalandırma (`app_start_build_map`), onay diyaloğu | Uygulandı, mock ile test edildi; fiziksel olarak denenmedi |
 
 Ek olarak: duraklatma, durum/pil yenileme, oda adı değiştirme, "Oda seç" ile
 listeden seçme, haritayı silip yeniden haritalandırma ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
@@ -366,7 +367,12 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
   seçim diyaloğu gösterir.
 - Örnekler: "salonu süpür", "mutfağı temizle lütfen", "tüm evi süpür", "şarja git",
   "kaldığı yerden devam", "pili kaç", "robot ne yapıyor", "yeniden haritalandır",
-  "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat".
+  "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat",
+  "oturma odası hariç tüm odaları temizle", "salon ve mutfak dışında tüm evi temizle".
+- **Hariç tutma:** "X hariç tüm odaları/evi temizle" ve "X dışında..." kalıpları
+  desteklenir. Hariç tutulan oda, robotun gerçek oda listesiyle eşleştirilir; API'ye
+  kalan odaların kimlikleri gönderilir. Oda adı bilinmiyorsa veya birden çok odaya
+  uyuyorsa tahmin yürütülmez ve temizlik başlatılmaz.
 
 ---
 
@@ -415,7 +421,7 @@ kullanılır.
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (46 test)
+# Android birim testleri (55 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -431,10 +437,11 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
   harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
   kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
-- **Android (46):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
-  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (26: 11 zorunlu komut +
-  varyantlar + hata durumları + gerçek robot oda adları), oda adı birleştirme
-  (4: tek/iki/üç/boş oda), ses seviyesi RMS eşlemesi (3: alt/orta/üst aralık).
+- **Android (55):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+  kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (35: 12 zorunlu komut +
+  varyantlar + hata durumları + gerçek robot oda adları + "hariç/dışında" kalıpları),
+  oda adı birleştirme (4: tek/iki/üç/boş oda), ses seviyesi RMS eşlemesi
+  (3: alt/orta/üst aralık).
 
 ### Test edilen (mock/fake ile)
 

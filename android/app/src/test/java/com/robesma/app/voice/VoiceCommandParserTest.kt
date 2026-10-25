@@ -100,6 +100,114 @@ class VoiceCommandParserTest {
         assertEquals(VoiceCommand.CleanAll, parse("bütün evi süpür"))
         assertEquals(VoiceCommand.CleanAll, parse("her yeri temizle"))
         assertEquals(VoiceCommand.CleanAll, parse("evi baştan sona temizle"))
+        assertEquals(
+            VoiceCommand.CleanAll,
+            VoiceCommandParser.parse("tüm odaları temizle", rooms + Room(23, "Oturma odası", false)),
+        )
+    }
+
+    @Test
+    fun `cleans all rooms except the spoken room`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+
+        val command = VoiceCommandParser.parse(
+            "oturma odası hariç tüm odaları temizle",
+            withLivingRoom,
+        ) as VoiceCommand.CleanAllExcept
+
+        assertEquals(listOf(23), command.excluded.map { it.segmentId })
+        assertEquals(listOf(17, 18, 19, 20, 21, 22), command.rooms.map { it.segmentId })
+    }
+
+    @Test
+    fun `accepts the shorter exclusion wording`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+
+        val command = VoiceCommandParser.parse(
+            "oturma odası hariç odaları temizle",
+            withLivingRoom,
+        ) as VoiceCommand.CleanAllExcept
+
+        assertEquals(listOf(23), command.excluded.map { it.segmentId })
+        assertEquals(6, command.rooms.size)
+    }
+
+    @Test
+    fun `understands disinda and multiple excluded rooms`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+
+        val command = VoiceCommandParser.parse(
+            "salon ve mutfak dışında tüm evi temizle",
+            withLivingRoom,
+        ) as VoiceCommand.CleanAllExcept
+
+        assertEquals(listOf(17, 18), command.excluded.map { it.segmentId })
+        assertEquals(listOf(19, 20, 21, 22, 23), command.rooms.map { it.segmentId })
+    }
+
+    @Test
+    fun `accepts the exclusion after the full home phrase`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+
+        val command = VoiceCommandParser.parse(
+            "tüm odaları oturma odası hariç temizle",
+            withLivingRoom,
+        ) as VoiceCommand.CleanAllExcept
+
+        assertEquals(listOf(23), command.excluded.map { it.segmentId })
+        assertEquals(6, command.rooms.size)
+    }
+
+    @Test
+    fun `a room named Ev is not treated as full home when it is excluded`() {
+        val withEv = rooms + Room(23, "Oturma odası", false) + Room(30, "Ev", false)
+
+        val command = VoiceCommandParser.parse(
+            "ev hariç tüm odaları temizle",
+            withEv,
+        ) as VoiceCommand.CleanAllExcept
+
+        assertEquals(listOf(30), command.excluded.map { it.segmentId })
+    }
+
+    @Test
+    fun `unknown excluded room never starts a clean`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+
+        assertEquals(
+            VoiceCommand.UnknownExclusion,
+            VoiceCommandParser.parse("balkon hariç tüm odaları temizle", withLivingRoom),
+        )
+    }
+
+    @Test
+    fun `exclusion without a whole home request is not guessed`() {
+        val withLivingRoom = rooms + Room(23, "Oturma odası", custom = false)
+
+        assertEquals(
+            VoiceCommand.UnknownExclusion,
+            VoiceCommandParser.parse("oturma odası hariç mutfağı temizle", withLivingRoom),
+        )
+    }
+
+    @Test
+    fun `excluding the only room leaves nothing to clean`() {
+        val onlySalon = listOf(Room(17, "Salon", custom = true))
+
+        assertEquals(
+            VoiceCommand.NoRoomsToClean,
+            VoiceCommandParser.parse("salon hariç tüm odaları temizle", onlySalon),
+        )
+    }
+
+    @Test
+    fun `ambiguous excluded room is not guessed`() {
+        val duplicate = listOf(Room(1, "Salon", true), Room(2, "Salon", false))
+
+        assertEquals(
+            VoiceCommand.UnknownExclusion,
+            VoiceCommandParser.parse("salon hariç tüm odaları temizle", duplicate),
+        )
     }
 
     @Test

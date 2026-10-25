@@ -394,6 +394,24 @@ class MainActivity : AppCompatActivity() {
         ) { api.cleanAll() }
     }
 
+    private fun cleanAllExcept(command: VoiceCommand.CleanAllExcept) {
+        val excludedNames = RoomNameFormatter.join(command.excluded.map { it.name })
+            .ifBlank { getString(R.string.message_rooms_generic) }
+        runCommand(
+            getString(R.string.message_sending),
+            friendlyMessage = { verified ->
+                getString(
+                    if (verified) {
+                        R.string.message_rooms_except_cleaning
+                    } else {
+                        R.string.message_rooms_except_clean_sent
+                    },
+                    excludedNames,
+                )
+            },
+        ) { api.cleanRooms(command.rooms.map { it.segmentId }) }
+    }
+
     private fun sendDock() {
         runCommand(
             getString(R.string.message_sending),
@@ -445,6 +463,17 @@ class MainActivity : AppCompatActivity() {
             .setMessage(R.string.confirm_clean_all_message)
             .setNegativeButton(R.string.confirm_no, null)
             .setPositiveButton(R.string.confirm_yes) { _, _ -> cleanWholeHome() }
+            .show()
+    }
+
+    private fun confirmCleanAllExcept(command: VoiceCommand.CleanAllExcept) {
+        val excludedNames = RoomNameFormatter.join(command.excluded.map { it.name })
+            .ifBlank { getString(R.string.message_rooms_generic) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.confirm_clean_except_title, excludedNames))
+            .setMessage(getString(R.string.confirm_clean_except_message, excludedNames))
+            .setNegativeButton(R.string.confirm_no, null)
+            .setPositiveButton(R.string.confirm_yes) { _, _ -> cleanAllExcept(command) }
             .show()
     }
 
@@ -994,6 +1023,7 @@ class MainActivity : AppCompatActivity() {
             VoiceCommand.SpeakStatus -> announceStatus()
             VoiceCommand.SpeakBattery -> announceBattery()
             is VoiceCommand.CleanRooms -> cleanSelectedRooms(command.rooms)
+            is VoiceCommand.CleanAllExcept -> confirmCleanAllExcept(command)
 
             is VoiceCommand.AmbiguousRooms -> {
                 speak(getString(R.string.voice_ambiguous_room))
@@ -1003,6 +1033,16 @@ class MainActivity : AppCompatActivity() {
             VoiceCommand.UnknownRoom -> {
                 speak(getString(R.string.voice_unknown_room))
                 showRoomPicker(multi = true, candidates = rooms)
+            }
+
+            VoiceCommand.UnknownExclusion -> {
+                speak(getString(R.string.voice_unknown_exclusion))
+                showMessage(getString(R.string.voice_unknown_exclusion), MessageKind.ERROR)
+            }
+
+            VoiceCommand.NoRoomsToClean -> {
+                speak(getString(R.string.voice_no_rooms_left))
+                showMessage(getString(R.string.voice_no_rooms_left), MessageKind.INFO)
             }
 
             VoiceCommand.Unknown -> {

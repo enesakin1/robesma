@@ -6,7 +6,8 @@ import com.robesma.app.net.Room
  * Deterministic Turkish intent parser. No LLM, no network, no side effects.
  *
  * Precedence is intentional:
- * remap -> dock -> battery -> full home -> stop -> pause -> resume -> status -> rooms.
+ * remap -> dock -> battery -> exclusion -> full home -> stop -> pause -> resume
+ * -> status -> rooms.
  * Anything not recognised becomes [VoiceCommand.Unknown]; the caller must never
  * fall back to an arbitrary action.
  */
@@ -19,6 +20,10 @@ object VoiceCommandParser {
         if (isRemap(text)) return VoiceCommand.Remap
         if (isDock(text)) return VoiceCommand.Dock
         if (isBattery(text)) return VoiceCommand.SpeakBattery
+        // Exclusion must be handled before the generic "tüm odalar" match:
+        // otherwise "oturma odası hariç tüm odaları temizle" would start a
+        // full-home clean and ignore the room the user explicitly excluded.
+        if (hasExclusion(text)) return parseExclusion(text, rooms)
         if (isCleanAll(text)) return VoiceCommand.CleanAll
         if (isStop(text)) return VoiceCommand.Stop
         if (isPause(text)) return VoiceCommand.Pause
@@ -48,6 +53,110 @@ object VoiceCommandParser {
     private fun isStatus(text: String): Boolean = STATUS_PHRASES.any { text.contains(it) }
 
     private fun hasCleaningVerb(text: String): Boolean = CLEANING_VERBS.any { text.contains(it) }
+
+    private fun hasExclusion(text: String): Boolean =
+        TextNormalizer.words(text).any { it in EXCLUSION_MARKERS }
+
+    /**
+     * Understands "X hariç tüm odaları temizle" without guessing.
+     *
+     * The excluded room is matched against the real room list, then the API
+     * receives the complement through the existing `clean-rooms` endpoint.
+     * If the excluded name is unknown or ambiguous we return
+     * [VoiceCommand.UnknownExclusion] instead of falling back to "clean X" or
+     * "clean all": both would be wrong and could clean a room the user excluded.
+     */
+    private fun parseExclusion(text: String, rooms: List<Room>): VoiceCommand {
+        val words = TextNormalizer.words(text)
+        val markerIndex = words.indexOfFirst { it in EXCLUSION_MARKERS }
+        if (markerIndex < 0) return VoiceCommand.Unknown
+
+        // Only whole-home requests make sense with an exclusion. "Salon hariç
+        // mutfağı temizle" is intentionally not guessed.
+        val allRoomsRequested = words.any { it in ALL_ROOM_WORDS } ||
+            ALL_ROOM_PHRASES.any { text.contains(it) }
+        if (!allRoomsRequested) return VoiceCommand.UnknownExclusion
+        if (rooms.isEmpty()) return VoiceCommand.UnknownRoom
+
+        val candidate = stripNonRoomWords(
+            words.take(markerIndex).joinToString(" ") + " " +
+                words.drop(markerIndex + 1).joinToString(" "),
+        )
+        if (candidate.isBlank()) return VoiceCommand.UnknownExclusion
+
+        val match = RoomMatcher.match(candidate, rooms)
+        if (match.isAmbiguous || match.isUnknown) return VoiceCommand.UnknownExclusion
+
+        val excludedIds = match.rooms.mapTo(mutableSetOf()) { it.segmentId }
+        val remaining = rooms.filterNot { it.segmentId in excludedIds }
+        if (remaining.isEmpty()) return VoiceCommand.NoRoomsToClean
+
+        return VoiceCommand.CleanAllExcept(rooms = remaining, excluded = match.rooms)
+    }
+
+    private fun stripNonRoomWords(text: String): String {
+        var result = " ${TextNormalizer.normalize(text)} "
+        for (phrase in NON_ROOM_PHRASES) {
+            result = result.replace(Regex("\\b${Regex.escape(phrase)}\\b"), " ")
+        }
+        return TextNormalizer.normalize(result)
+    }
+
+    private val EXCLUSION_MARKERS = setOf(
+        "haric",
+        "harici",
+        "haricinde",
+        "haricindeki",
+        "disinda",
+        "disindaki",
+    )
+
+    /** Words that turn the request into "all rooms", not a single room. */
+    private val ALL_ROOM_WORDS = setOf(
+        "tum",
+        "butun",
+        "hepsi",
+        "hepsini",
+        "hepsinden",
+        "tumu",
+        "tumunu",
+        "kalan",
+        "kalanlar",
+        "kalanlari",
+        "diger",
+        "digerleri",
+        "digerlerini",
+        "odalari",
+        "odalar",
+        "odalarin",
+        "evi",
+        "daireyi",
+    )
+
+    private val ALL_ROOM_PHRASES = listOf(
+        "her yeri",
+        "her yer",
+        "her yerde",
+    )
+
+    /** Filler, quantifiers and verbs removed before room matching. */
+    private val NON_ROOM_PHRASES = listOf(
+        "tum odalari", "tum odalarin", "tum odalar",
+        "butun odalari", "butun odalarin", "butun odalar",
+        "tum evi", "tum evin", "tum ev",
+        "butun evi", "butun evin", "butun ev",
+        "tum daireyi", "tum daire", "butun daireyi", "butun daire",
+        "her yeri", "her yer", "her yerde",
+        "diger odalari", "diger odalar", "digerlerini", "digerleri", "diger",
+        "kalan odalari", "kalan odalar", "kalanlari", "kalanlar", "kalan",
+        "hepsini", "hepsinden", "hepsi", "tumunu", "tumu",
+        "odalari", "odalar", "odalarin",
+        "evi", "daireyi",
+        "temizle", "temizlesin", "temizleme", "temizligi", "temizlik",
+        "supur", "supursun", "supurme",
+        "yika", "paspa",
+        "lutfen", "simdi", "bana", "hemen", "bir",
+    ).sortedByDescending { it.length }
 
     private val REMAP_PHRASES = listOf(
         "yeniden haritalandir",

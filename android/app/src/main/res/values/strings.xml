@@ -36,6 +36,8 @@
     <!-- Confirmation -->
     <string name="confirm_clean_all_title">Tüm evi temizle</string>
     <string name="confirm_clean_all_message">Robot bütün evi temizleyecek. Başlatmak istiyor musunuz?</string>
+    <string name="confirm_clean_except_title">%1$s hariç temizle</string>
+    <string name="confirm_clean_except_message">%1$s hariç tüm odalar temizlenecek. Başlatmak istiyor musunuz?</string>
     <string name="confirm_remap_title">Haritayı sil ve yeniden tara</string>
     <string name="confirm_remap_message">Mevcut harita ve özel oda adları silinecek. Robot hızlı haritalandırma için evi tarayacak. Devam edilsin mi?</string>
     <string name="confirm_stop_title">Temizliği durdur</string>
@@ -68,6 +70,8 @@
     <string name="voice_unknown_command">Bu komutu anlayamadım. Bir oda adı söyleyebilir, “tüm evi temizle” veya “yeniden haritalandır” diyebilirsiniz.</string>
     <string name="voice_unknown_room">Bu adı bilmiyorum. Lütfen listeden odayı seçin.</string>
     <string name="voice_ambiguous_room">Birden fazla oda olabilir. Lütfen seçin.</string>
+    <string name="voice_unknown_exclusion">Hangi odayı hariç tutacağınızı anlayamadım. Örneğin: “Oturma odası hariç tüm odaları temizle.”</string>
+    <string name="voice_no_rooms_left">Hariç tutulan odadan sonra temizlenecek oda kalmadı.</string>
 
     <!-- Messages -->
     <string name="message_ready">Hazır.</string>
@@ -86,6 +90,8 @@
     <string name="message_rooms_clean_sent">%1$s için temizlik komutu gönderildi.</string>
     <string name="message_home_cleaning">Tüm ev temizleniyor.</string>
     <string name="message_home_clean_sent">Tüm ev için temizlik komutu gönderildi.</string>
+    <string name="message_rooms_except_cleaning">%1$s hariç tüm odalar temizleniyor.</string>
+    <string name="message_rooms_except_clean_sent">%1$s hariç tüm odalar için temizlik komutu gönderildi.</string>
     <string name="message_dock_done">Robot istasyona dönüyor.</string>
     <string name="message_dock_sent">Robot istasyona yönlendirildi.</string>
     <string name="message_pause_done">Temizlik duraklatıldı.</string>
