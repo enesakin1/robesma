@@ -491,6 +491,7 @@ class RoborockService:
             "paused": is_paused(state_code),
             "docked": is_docked(state_code),
             "returning": is_returning(state_code),
+            "in_cleaning": in_cleaning,
             "interrupted_job": has_interrupted_job(in_cleaning),
             "error_code": error_code,
             "error_text": error_text(error_code),
@@ -623,8 +624,9 @@ class RoborockService:
                 return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten sürüyor.")
             # When the battery runs low mid-job the robot docks, keeps the
             # unfinished job and charges. The official app offers "Continue"
-            # here and APP_START resumes that saved job from where it stopped.
-            interrupted_charge = is_charging(state_code) and status.get("interrupted_job")
+            # here and the matching resume command continues that saved job.
+            in_cleaning = status.get("in_cleaning")
+            interrupted_charge = is_charging(state_code) and has_interrupted_job(in_cleaning)
             if not is_paused(state_code) and not interrupted_charge:
                 # Never send APP_START here: on an idle docked robot that could
                 # start an unintended full-home clean.
@@ -632,7 +634,9 @@ class RoborockService:
                     "Devam etmek için robotun duraklatılmış olması ya da şarj "
                     "sırasında yarım kalmış bir temizliği olması gerekir."
                 )
-            await self._send(device, RoborockCommand.APP_START)
+            if not has_interrupted_job(in_cleaning):
+                raise invalid_state("Devam edilecek yarım kalmış bir temizlik yok.")
+            await self._send(device, self._resume_command(in_cleaning))
             return await self._verify(device, action)
 
         if action == "stop":
@@ -675,6 +679,20 @@ class RoborockService:
             return await self._verify(device, action)
 
         raise unsupported_command()
+
+    @staticmethod
+    def _resume_command(in_cleaning: int | None) -> RoborockCommand:
+        """Return the command that continues the saved job without restarting it.
+
+        ``app_start`` means "start a full-home clean" and abandons a paused
+        room/zone job (the robot then cleans the whole home from scratch), so
+        the specific resume command must be used for those job types.
+        """
+        if in_cleaning == 2:
+            return RoborockCommand.RESUME_ZONED_CLEAN
+        if in_cleaning == 3:
+            return RoborockCommand.RESUME_SEGMENT_CLEAN
+        return RoborockCommand.APP_START
 
     async def _remap(self, device: RoborockDevice, status: dict[str, Any]) -> dict[str, Any]:
         """Delete the stored map (best effort) and start a quick mapping run.

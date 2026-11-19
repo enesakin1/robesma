@@ -23,7 +23,7 @@ Desteklenen komutlar:
 | 5 | "Bütün evi temizle" | Tam ev temizliği |
 | 6 | "Robotu istasyona gönder" | Şarj istasyonuna dönüş |
 | 7 | "Temizliği durdur" | Temizliği bitir |
-| 8 | "Temizliğe devam et" / "Devam et" | Duraklatılmış veya şarj molasındaki yarım temizliği sürdür |
+| 8 | "Temizliğe devam et" / "Devam et" | Duraklatılmış veya şarj molasındaki yarım temizliği, işin türüne uygun komutla sürdür |
 | 9 | "Robotun durumunu söyle" | Durum + pil bildirimi |
 | 10 | "Şarjı kaç?" | Pil yüzdesi bildirimi |
 | 11 | "Yeniden haritalandır" / "Haritayı sil ve yeniden tara" | Haritayı sil + hızlı haritalandırma (onaylı) |
@@ -90,16 +90,18 @@ Kaynak: `research/python-roborock` (GitHub `Python-roborock/python-roborock`, ma
 | Tam ev | `command.send(RoborockCommand.APP_START)` |
 | İstasyona dön | `command.send(RoborockCommand.APP_CHARGE)` |
 | Duraklat | `command.send(RoborockCommand.APP_PAUSE)` |
-| Devam et | `state == paused` veya şarjda yarım iş (`state in {8, 100}` ve `in_cleaning != 0`) iken `command.send(RoborockCommand.APP_START)` |
+| Devam et | `state == paused` veya şarjda yarım iş (`state in {8, 100}`) iken işin türüne göre `RESUME_SEGMENT_CLEAN` (`in_cleaning == 3`), `RESUME_ZONED_CLEAN` (`2`) veya `APP_START` (`1`) |
 | Durdur | `command.send(RoborockCommand.APP_STOP)` |
 
 Q7 Max, `pv = "1.0"` olan V1 cihazdır. B01 Q7 (`sc...` model) harita/oda desteğinden
 farklıdır; bu proje V1 yolunu kullanır ve cihaz V1 değilse açık hata verir.
 
-**Kritik güvenlik kuralı:** `app_start`, yalnızca robot duraklatılmışsa veya şarj
-için istasyondayken yarım kalmış bir iş varsa (`in_cleaning != 0`) "devam et" olarak
-kullanılır. Boştaki/bitmiş işli istasyon robotuna gönderilmez; aksi halde beklenmeyen
-tam ev temizliği başlatılabilir.
+**Kritik güvenlik kuralı:** "Devam et" yalnızca robot duraklatılmışsa veya şarj için
+istasyondayken yarım kalmış bir iş varsa (`in_cleaning` 1/2/3) çalışır. Oda ve bölge
+işlerinde `app_start` **kullanılmaz**; `app_start` kayıtlı odayı bırakıp sıfırdan tam
+ev temizliği başlatır. Doğru komutlar: `in_cleaning == 3` →
+`RESUME_SEGMENT_CLEAN`, `2` → `RESUME_ZONED_CLEAN`, `1` → `APP_START`. Boştaki/bitmiş
+işli istasyon robotuna hiçbiri gönderilmez.
 
 ---
 
@@ -126,7 +128,7 @@ Tüm uçlar (pairing hariç) `Authorization: Bearer <cihaz-jetonu>` ister.
 | POST | `/api/v1/commands/clean-all` | Tam ev temizliği |
 | POST | `/api/v1/commands/dock` | İstasyona dön |
 | POST | `/api/v1/commands/pause` | Duraklat |
-| POST | `/api/v1/commands/resume` | Devam et (duraklatılmışsa veya şarjda yarım iş varsa) |
+| POST | `/api/v1/commands/resume` | Devam et (duraklatılmışsa veya şarjda yarım iş varsa; oda/bölge/tam ev için doğru resume komutu) |
 | POST | `/api/v1/commands/stop` | Durdur |
 | POST | `/api/v1/commands/remap` | Haritayı sil + hızlı haritalandır |
 
@@ -470,4 +472,5 @@ Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 | 2026-10-21 | 11 | **Sesli arayüz animasyonu:** "Konuş" paneli `VoiceWaveView` ile yenilendi; dalga mikrofon RMS seviyesiyle yükseliyor, düğme hafifçe büyüyor. `onPartialResults` açılarak algılanan cümle canlı gösteriliyor; "Dinliyorum…" / "Anlaşılıyor…" durumları eklendi. Emülatörde dinleme durumu doğrulandı; fiziksel komut gönderilmedi. Android `1.1.2` (`versionCode 4`); pytest 48, Gradle 46, lint 0 hata. |
 | 2026-10-21 | 12 | **Ses tanıma ve animasyon düzeltmesi:** hatalı dil ekstraları kaldırıldı, Google tanıyıcı tercihi ve `<queries>` eklendi; `ERROR_NO_MATCH` sırasında kısmi cümle kurtarılıyor; 20 s zaman aşımı ve tekrar basınca iptal eklendi. `VoiceWaveView` yerine Lottie `voice_wave` animasyonu kullanıldı; düğme artık ölçeklenmiyor. Android `1.1.3` (`versionCode 5`); pytest 48, Gradle 46, lint 0 hata, `assembleDebug` başarılı. Gerçek telefonda henüz doğrulanmadı. |
 | 2026-11-12 | 12 | **Onay sadeleştirmesi:** sesli onay yalnızca haritayı silen/yeniden haritalandıran işlemde kaldı. Tüm ev ve "hariç" temizliği komut söylendiğinde veya düğmeye basıldığında ikinci onay istemeden başlıyor; kullanılmayan onay dizeleri ve diyaloglar kaldırıldı. |
-| 2026-11-19 | 13 | **Şarj molasından devam:** pil azalınca istasyona dönen robotun yarım kalan işi `in_cleaning` alanıyla ayırt ediliyor. "Temizliğe devam et" / "Devam et" şarjın dolmasını beklemeden `app_start` gönderiyor; boştaki istasyon robotuna aynı komut gönderilmiyor. pytest 51. |
+| 2026-11-19 | 13 | **Şarj molasından devam:** pil azalınca istasyona dönen robotun yarım kalan işi `in_cleaning` alanıyla ayırt ediliyor. "Temizliğe devam et" / "Devam et" şarjın dolmasını beklemeden devam ediyor; boştaki istasyon robotuna komut gönderilmiyor. pytest 51. |
+| 2026-11-19 | 13 | **Devam komutu düzeltmesi:** oda/bölge temizliğinde `app_start` kayıtlı işi bırakıp sıfırdan tam ev temizliği başlatıyordu. Artık `in_cleaning == 3` → `RESUME_SEGMENT_CLEAN`, `2` → `RESUME_ZONED_CLEAN`, `1` → `APP_START`; yarım iş yoksa komut reddediliyor. pytest 54. |

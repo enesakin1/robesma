@@ -31,7 +31,7 @@ keşfedilir ve kullanıcı bunlara istediği Türkçe adı verebilir.
 | 6 | "Oturma odası hariç tüm odaları temizle." | Oda listesinden hariç tutulanlar çıkarılıp kalanlar seçmeli temizlenir (`app_segment_clean`) | Uygulandı, mock ile test edildi |
 | 7 | "Robotu istasyona gönder." | Şarj istasyonuna dönüş (`app_charge`) | Uygulandı, mock ile test edildi |
 | 8 | "Temizliği durdur." | Durdur (`app_stop`) | Uygulandı, mock ile test edildi |
-| 9 | "Temizliğe devam et." / "Devam et." | Devam (`app_start`; **duraklatılmışsa veya şarj için beklerken yarım kalmış iş varsa**) | Uygulandı, mock ile test edildi |
+| 9 | "Temizliğe devam et." / "Devam et." | Devam (**duraklatılmışsa veya şarj için beklerken yarım kalmış iş varsa**); oda/bölge işi `resume_segment_clean` / `resume_zoned_clean`, tam ev `app_start` | Uygulandı, mock ile test edildi |
 | 10 | "Robotun durumunu söyle." | Durum + pil (TTS ile okunur) | Uygulandı, mock ile test edildi |
 | 11 | "Şarjı kaç?" | Pil yüzdesi (TTS ile okunur) | Uygulandı, mock ile test edildi |
 | 12 | "Yeniden haritalandır." / "Haritayı sil ve yeniden tara." | Mevcut haritayı sil (`del_map`) + hızlı haritalandırma (`app_start_build_map`), sesli onay | Uygulandı, mock ile test edildi; fiziksel olarak denenmedi |
@@ -41,8 +41,11 @@ listeden seçme, haritayı silip yeniden haritalandırma ve mikrofon izni/ses ta
 
 **Şarj molası:** Pil azalınca robot kendiliğinden istasyona döner ve şarj olurken
 yarım kalan işi saklar. Bu sırada "Temizliğe devam et" ya da "Devam et" derseniz
-şarjın dolmasını beklemeden kaldığı yerden devam eder. Robot boştayken (yarım iş
-yokken) aynı komut yeni bir temizlik başlatmaz; güvenlik için reddedilir.
+şarjın dolmasını beklemeden kaldığı yerden devam eder. Devam komutu işin türüne
+göre seçilir: oda temizliği `resume_segment_clean`, bölge temizliği
+`resume_zoned_clean`, tam ev `app_start`. Böylece oda temizliği sırasında yarıda
+kalan iş, sıfırdan tam ev temizliğine dönüşmez. Robot boştayken (yarım iş yokken)
+aynı komut yeni bir temizlik başlatmaz; güvenlik için reddedilir.
 
 > **Önemli:** Gerçek hesapla yalnızca **okuma** doğrulaması yapılmıştır (durum, pil,
 > harita ve oda listesi). Fiziksel temizlik ve harita silme/yeniden haritalandırma
@@ -550,7 +553,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 | Tam ev | `command.send(APP_START)` |
 | İstasyona dön | `command.send(APP_CHARGE)` |
 | Duraklat | `command.send(APP_PAUSE)` |
-| Devam | `command.send(APP_START)` (duraklatılmışsa veya şarjda yarım iş varsa) |
+| Devam | `RESUME_SEGMENT_CLEAN` (oda), `RESUME_ZONED_CLEAN` (bölge) veya `APP_START` (tam ev); yalnızca yarım iş varsa |
 | Durdur | `command.send(APP_STOP)` |
 
 Q7 Max, V1 protokolüdür (`pv = "1.0"`, `device.v1_properties` dolu). B01 Q7

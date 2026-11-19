@@ -32,7 +32,7 @@ def status(
     error: int = 0,
     map_present: int = 1,
     map_flag: int | None = 0,
-    interrupted_job: bool = False,
+    in_cleaning: int = 0,
 ) -> dict:
     return {
         "state_code": code,
@@ -44,7 +44,8 @@ def status(
         "paused": code == 10,
         "docked": is_docked(code),
         "returning": code in {6, 15, 26},
-        "interrupted_job": interrupted_job,
+        "in_cleaning": in_cleaning,
+        "interrupted_job": in_cleaning in {1, 2, 3},
         "error_code": error,
         "error_text": "Hata" if error else None,
         "map_present": bool(map_present),
@@ -140,8 +141,42 @@ async def test_resume_allowed_while_paused(settings: Settings) -> None:
     service._send = AsyncMock()
     service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
 
-    await service._execute_locked(device, status(10), "resume", [])
+    await service._execute_locked(device, status(10, in_cleaning=1), "resume", [])
     service._send.assert_awaited_once_with(device, RoborockCommand.APP_START)
+
+
+@pytest.mark.asyncio
+async def test_resume_uses_the_job_specific_command(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    cases = [
+        (1, RoborockCommand.APP_START),
+        (2, RoborockCommand.RESUME_ZONED_CLEAN),
+        (3, RoborockCommand.RESUME_SEGMENT_CLEAN),
+    ]
+    for in_cleaning, expected in cases:
+        service._send.reset_mock()
+        await service._execute_locked(
+            device,
+            status(8, in_cleaning=in_cleaning),
+            "resume",
+            [],
+        )
+        service._send.assert_awaited_once_with(device, expected)
+
+
+@pytest.mark.asyncio
+async def test_resume_while_paused_keeps_a_segment_job(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    await service._execute_locked(device, status(10, in_cleaning=3), "resume", [])
+    service._send.assert_awaited_once_with(device, RoborockCommand.RESUME_SEGMENT_CLEAN)
 
 
 @pytest.mark.asyncio
@@ -151,12 +186,12 @@ async def test_resume_continues_an_interrupted_job_while_charging(settings: Sett
     service._send = AsyncMock()
     service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
 
-    await service._execute_locked(device, status(8, interrupted_job=True), "resume", [])
+    await service._execute_locked(device, status(8, in_cleaning=1), "resume", [])
     service._send.assert_awaited_once_with(device, RoborockCommand.APP_START)
 
     service._send.reset_mock()
-    await service._execute_locked(device, status(100, interrupted_job=True), "resume", [])
-    service._send.assert_awaited_once_with(device, RoborockCommand.APP_START)
+    await service._execute_locked(device, status(100, in_cleaning=3), "resume", [])
+    service._send.assert_awaited_once_with(device, RoborockCommand.RESUME_SEGMENT_CLEAN)
 
 
 @pytest.mark.asyncio
@@ -171,6 +206,18 @@ async def test_resume_on_idle_dock_never_starts_a_new_clean(settings: Settings) 
             await service._execute_locked(device, status(code), "resume", [])
         assert error.value.code == "INVALID_STATE"
 
+    service._send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_resume_without_a_saved_job_is_rejected(settings: Settings) -> None:
+    service = make_service(settings)
+    service._send = AsyncMock()
+
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(object(), status(10), "resume", [])
+
+    assert error.value.code == "INVALID_STATE"
     service._send.assert_not_awaited()
 
 
@@ -460,6 +507,7 @@ async def test_status_tells_an_interrupted_job_apart_from_idle_docking(settings:
     )
 
     result = await service._read_status(device)
+    assert result["in_cleaning"] == 1
     assert result["interrupted_job"] is True
 
     fake_status.in_cleaning = 0
