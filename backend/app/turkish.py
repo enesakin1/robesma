@@ -96,9 +96,14 @@ STATE_TEXTS: dict[int, str] = {
 
 CLEANING_STATES = {1, 5, 11, 17, 18, 6301, 6302, 6303, 6304, 6305, 6306, 6307, 6308, 6309}
 PAUSED_STATES = {10}
+CHARGING_STATES = {8, 100}
 DOCKED_STATES = {8, 22, 23, 25, 100}
 RETURNING_STATES = {6, 15, 26}
 MAPPING_STATES = {29}
+
+# `in_cleaning` values reported by the robot while it charges at the dock
+# between two legs of the same job. 1 = full home, 2 = zone, 3 = segment.
+INTERRUPTED_JOB_STATES = {1, 2, 3}
 
 _ERROR_TEXTS: dict[int, str] = {
     0: "Hata yok",
@@ -159,8 +164,22 @@ def is_paused(code: int | None) -> bool:
     return code in PAUSED_STATES
 
 
+def is_charging(code: int | None) -> bool:
+    return code in CHARGING_STATES
+
+
 def is_docked(code: int | None) -> bool:
     return code in DOCKED_STATES
+
+
+def has_interrupted_job(in_cleaning: int | None) -> bool:
+    """Return whether the robot is charging in the middle of a saved job.
+
+    The robot reports ``in_cleaning`` as done (0) after a finished job, so this
+    separates "continuing after a low-battery pause" from a plain idle robot on
+    the dock, where starting would be an unintended new clean.
+    """
+    return in_cleaning in INTERRUPTED_JOB_STATES
 
 
 def is_returning(code: int | None) -> bool:

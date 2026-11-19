@@ -7,7 +7,8 @@ Verified against python-roborock 7.13.0:
 - rooms: device.v1_properties.rooms.refresh()
 - selective clean: APP_SEGMENT_CLEAN params=[{"segments": [...], "repeat": 1}]
 - full clean: APP_START, dock: APP_CHARGE, pause: APP_PAUSE, stop: APP_STOP
-- resume: APP_START, only when the robot is paused
+- resume: APP_START when paused, or when a low-battery pause left an unfinished
+  job and the robot is charging at the dock (in_cleaning != 0)
 - remap: DEL_MAP with the current map_flag, then APP_START_BUILD_MAP
   (quick map builder; destructive, physically unverified)
 """
@@ -68,6 +69,8 @@ from .errors import (
 from .security import SessionCipher
 from .turkish import (
     error_text,
+    has_interrupted_job,
+    is_charging,
     is_cleaning,
     is_docked,
     is_mapping,
@@ -475,6 +478,7 @@ class RoborockService:
 
         state_code = _enum_int(status.state)
         error_code = _enum_int(status.error_code)
+        in_cleaning = _enum_int(getattr(status, "in_cleaning", None))
         battery = status.battery
         online = not is_offline(state_code)
         return {
@@ -487,6 +491,7 @@ class RoborockService:
             "paused": is_paused(state_code),
             "docked": is_docked(state_code),
             "returning": is_returning(state_code),
+            "interrupted_job": has_interrupted_job(in_cleaning),
             "error_code": error_code,
             "error_text": error_text(error_code),
             "map_present": bool(status.map_present),
@@ -616,10 +621,17 @@ class RoborockService:
         if action == "resume":
             if is_cleaning(state_code):
                 return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten sürüyor.")
-            if not is_paused(state_code):
-                # Never send APP_START here: on a docked/idle robot that could
+            # When the battery runs low mid-job the robot docks, keeps the
+            # unfinished job and charges. The official app offers "Continue"
+            # here and APP_START resumes that saved job from where it stopped.
+            interrupted_charge = is_charging(state_code) and status.get("interrupted_job")
+            if not is_paused(state_code) and not interrupted_charge:
+                # Never send APP_START here: on an idle docked robot that could
                 # start an unintended full-home clean.
-                raise invalid_state("Devam etmek için robotun duraklatılmış olması gerekir.")
+                raise invalid_state(
+                    "Devam etmek için robotun duraklatılmış olması ya da şarj "
+                    "sırasında yarım kalmış bir temizliği olması gerekir."
+                )
             await self._send(device, RoborockCommand.APP_START)
             return await self._verify(device, action)
 

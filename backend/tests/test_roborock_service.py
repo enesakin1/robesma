@@ -25,7 +25,15 @@ from app.turkish import (
 )
 
 
-def status(code: int, *, battery: int = 80, error: int = 0, map_present: int = 1, map_flag: int | None = 0) -> dict:
+def status(
+    code: int,
+    *,
+    battery: int = 80,
+    error: int = 0,
+    map_present: int = 1,
+    map_flag: int | None = 0,
+    interrupted_job: bool = False,
+) -> dict:
     return {
         "state_code": code,
         "state": state_name(code),
@@ -36,6 +44,7 @@ def status(code: int, *, battery: int = 80, error: int = 0, map_present: int = 1
         "paused": code == 10,
         "docked": is_docked(code),
         "returning": code in {6, 15, 26},
+        "interrupted_job": interrupted_job,
         "error_code": error,
         "error_text": "Hata" if error else None,
         "map_present": bool(map_present),
@@ -125,7 +134,7 @@ async def test_pause_requires_active_cleaning(settings: Settings) -> None:
 
 
 @pytest.mark.asyncio
-async def test_resume_only_allowed_while_paused(settings: Settings) -> None:
+async def test_resume_allowed_while_paused(settings: Settings) -> None:
     service = make_service(settings)
     device = object()
     service._send = AsyncMock()
@@ -134,10 +143,34 @@ async def test_resume_only_allowed_while_paused(settings: Settings) -> None:
     await service._execute_locked(device, status(10), "resume", [])
     service._send.assert_awaited_once_with(device, RoborockCommand.APP_START)
 
+
+@pytest.mark.asyncio
+async def test_resume_continues_an_interrupted_job_while_charging(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    await service._execute_locked(device, status(8, interrupted_job=True), "resume", [])
+    service._send.assert_awaited_once_with(device, RoborockCommand.APP_START)
+
     service._send.reset_mock()
-    with pytest.raises(AppError) as error:
-        await service._execute_locked(device, status(8), "resume", [])
-    assert error.value.code == "INVALID_STATE"
+    await service._execute_locked(device, status(100, interrupted_job=True), "resume", [])
+    service._send.assert_awaited_once_with(device, RoborockCommand.APP_START)
+
+
+@pytest.mark.asyncio
+async def test_resume_on_idle_dock_never_starts_a_new_clean(settings: Settings) -> None:
+    service = make_service(settings)
+    device = object()
+    service._send = AsyncMock()
+    service._verify = AsyncMock(return_value={"ok": True, "accepted": True, "verified": True})
+
+    for code in (8, 100, 3):
+        with pytest.raises(AppError) as error:
+            await service._execute_locked(device, status(code), "resume", [])
+        assert error.value.code == "INVALID_STATE"
+
     service._send.assert_not_awaited()
 
 
@@ -407,6 +440,31 @@ async def test_status_auth_expiry_invalidates_session(settings: Settings) -> Non
         await service._read_status(device)
     assert error.value.code == "AUTH_EXPIRED"
     await db.close()
+
+
+@pytest.mark.asyncio
+async def test_status_tells_an_interrupted_job_apart_from_idle_docking(settings: Settings) -> None:
+    service = make_service(settings)
+    fake_status = SimpleNamespace(
+        refresh=AsyncMock(),
+        state=8,
+        error_code=0,
+        battery=35,
+        map_present=1,
+        current_map=0,
+        in_cleaning=1,
+    )
+    device = SimpleNamespace(
+        v1_properties=SimpleNamespace(status=fake_status),
+        device_info=SimpleNamespace(online=True),
+    )
+
+    result = await service._read_status(device)
+    assert result["interrupted_job"] is True
+
+    fake_status.in_cleaning = 0
+    result = await service._read_status(device)
+    assert result["interrupted_job"] is False
 
 
 @pytest.mark.asyncio
