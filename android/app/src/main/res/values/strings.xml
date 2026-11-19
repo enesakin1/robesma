@@ -34,10 +34,6 @@
     <string name="action_settings">Ayarlar</string>
 
     <!-- Confirmation -->
-    <string name="confirm_clean_all_title">Tüm evi temizle</string>
-    <string name="confirm_clean_all_message">Robot bütün evi temizleyecek. Başlatmak istiyor musunuz?</string>
-    <string name="confirm_clean_except_title">%1$s hariç temizle</string>
-    <string name="confirm_clean_except_message">%1$s hariç tüm odalar temizlenecek. Başlatmak istiyor musunuz?</string>
     <string name="confirm_remap_title">Haritayı sil ve yeniden tara</string>
     <string name="confirm_remap_message">Mevcut harita ve özel oda adları silinecek. Robot hızlı haritalandırma için evi tarayacak. Devam edilsin mi?</string>
     <string name="confirm_stop_title">Temizliği durdur</string>
@@ -72,6 +68,10 @@
     <string name="voice_ambiguous_room">Birden fazla oda olabilir. Lütfen seçin.</string>
     <string name="voice_unknown_exclusion">Hangi odayı hariç tutacağınızı anlayamadım. Örneğin: “Oturma odası hariç tüm odaları temizle.”</string>
     <string name="voice_no_rooms_left">Hariç tutulan odadan sonra temizlenecek oda kalmadı.</string>
+    <string name="voice_confirm_remap">Haritayı silip yeniden haritalandırmak için “evet” deyin. Vazgeçmek için “hayır” deyin.</string>
+    <string name="voice_confirm_retry">Anlayamadım. Onaylamak için “evet”, vazgeçmek için “hayır” deyin.</string>
+    <string name="voice_confirm_cancelled">İptal edildi.</string>
+    <string name="voice_confirm_failed">Onay alamadım. İşlem yapılmadı.</string>
 
     <!-- Messages -->
     <string name="message_ready">Hazır.</string>

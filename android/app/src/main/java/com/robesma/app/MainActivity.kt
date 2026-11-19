@@ -18,6 +18,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -45,6 +46,7 @@ import com.robesma.app.ui.VoiceLevel
 import com.robesma.app.voice.RoomNameFormatter
 import com.robesma.app.voice.VoiceCommand
 import com.robesma.app.voice.VoiceCommandParser
+import com.robesma.app.voice.VoiceConfirmation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -78,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private var lastRmsAt = 0L
     private var voiceState: VoiceUiState? = null
     private var voiceButtonText: Int? = null
+    private var pendingConfirmation: PendingConfirmation? = null
+    private var speechCompletion: (() -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val permissionLauncher =
@@ -137,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         // Do not let a recogniser or a delayed start that outlives the screen
         // send a command while the app is in the background.
         removePendingVoiceCallbacks()
+        clearPendingConfirmation()
         stopVoiceLevelAnimation()
         binding.voiceWave.pauseAnimation()
         if (isListening) {
@@ -150,6 +155,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         removePendingVoiceCallbacks()
+        clearPendingConfirmation()
         stopVoiceLevelAnimation()
         recognizer?.destroy()
         recognizer = null
@@ -163,7 +169,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindButtons() {
         binding.micButton.setOnClickListener { requestMicrophone() }
-        binding.cleanAllButton.setOnClickListener { confirmCleanAll() }
+        binding.cleanAllButton.setOnClickListener { cleanWholeHome() }
         binding.dockButton.setOnClickListener { sendDock() }
         binding.pauseButton.setOnClickListener { sendPause() }
         binding.resumeButton.setOnClickListener { sendResume() }
@@ -328,6 +334,7 @@ class MainActivity : AppCompatActivity() {
         call: suspend () -> CommandResult,
     ) {
         if (busy) return
+        clearPendingConfirmation()
         lifecycleScope.launch {
             setBusy(true)
             showMessage(progress, MessageKind.INFO)
@@ -457,44 +464,118 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun confirmCleanAll() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.confirm_clean_all_title)
-            .setMessage(R.string.confirm_clean_all_message)
-            .setNegativeButton(R.string.confirm_no, null)
-            .setPositiveButton(R.string.confirm_yes) { _, _ -> cleanWholeHome() }
-            .show()
-    }
-
-    private fun confirmCleanAllExcept(command: VoiceCommand.CleanAllExcept) {
-        val excludedNames = RoomNameFormatter.join(command.excluded.map { it.name })
-            .ifBlank { getString(R.string.message_rooms_generic) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.confirm_clean_except_title, excludedNames))
-            .setMessage(getString(R.string.confirm_clean_except_message, excludedNames))
-            .setNegativeButton(R.string.confirm_no, null)
-            .setPositiveButton(R.string.confirm_yes) { _, _ -> cleanAllExcept(command) }
-            .show()
-    }
-
     private fun confirmRemap() {
+        requestVoiceConfirmation(
+            prompt = getString(R.string.voice_confirm_remap),
+            onConfirm = { confirmRemapAction() },
+            fallback = { showRemapDialog() },
+        )
+    }
+
+    /**
+     * Asks for an explicit spoken "evet"/"hayır". The dialog is only a fallback
+     * for phones where speech recognition, microphone permission or Turkish TTS
+     * is unavailable; the normal path never requires reading.
+     */
+    private fun requestVoiceConfirmation(
+        prompt: String,
+        onConfirm: () -> Unit,
+        fallback: () -> Unit,
+    ) {
+        if (isListening) cancelListening()
+        clearPendingConfirmation()
+        if (!canAskForVoiceConfirmation()) {
+            fallback()
+            return
+        }
+        askForVoiceConfirmation(prompt, onConfirm, attemptsLeft = 1)
+    }
+
+    private fun canAskForVoiceConfirmation(): Boolean =
+        ttsReady &&
+            SpeechRecognizer.isRecognitionAvailable(this) &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun askForVoiceConfirmation(
+        prompt: String,
+        onConfirm: () -> Unit,
+        attemptsLeft: Int,
+    ) {
+        pendingConfirmation = PendingConfirmation(prompt, onConfirm, attemptsLeft)
+        showMessage(prompt, MessageKind.INFO)
+        speakAndThen(prompt) {
+            if (pendingConfirmation != null) startListening()
+        }
+    }
+
+    private fun handleConfirmationTranscript(transcript: String) {
+        val pending = pendingConfirmation ?: return
+        when (VoiceConfirmation.parse(transcript)) {
+            VoiceConfirmation.Answer.CONFIRM -> {
+                pendingConfirmation = null
+                pending.onConfirm()
+            }
+
+            VoiceConfirmation.Answer.CANCEL -> {
+                pendingConfirmation = null
+                val text = getString(R.string.voice_confirm_cancelled)
+                showMessage(text, MessageKind.INFO)
+                speak(text)
+            }
+
+            null -> {
+                if (pending.attemptsLeft > 0) {
+                    askForVoiceConfirmation(
+                        prompt = getString(R.string.voice_confirm_retry),
+                        onConfirm = pending.onConfirm,
+                        attemptsLeft = pending.attemptsLeft - 1,
+                    )
+                } else {
+                    pendingConfirmation = null
+                    val text = getString(R.string.voice_confirm_failed)
+                    showMessage(text, MessageKind.ERROR)
+                    speak(text)
+                }
+            }
+        }
+    }
+
+    private fun clearPendingConfirmation() {
+        pendingConfirmation = null
+        speechCompletion = null
+    }
+
+    /** Safe default when the user does not answer: nothing is executed. */
+    private fun failPendingConfirmation(): Boolean {
+        if (pendingConfirmation == null) return false
+        pendingConfirmation = null
+        val text = getString(R.string.voice_confirm_failed)
+        showMessage(text, MessageKind.ERROR)
+        speak(text)
+        return true
+    }
+
+    private fun showRemapDialog() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.confirm_remap_title)
             .setMessage(R.string.confirm_remap_message)
             .setNegativeButton(R.string.confirm_no, null)
-            .setPositiveButton(R.string.confirm_yes) { _, _ ->
-                runCommand(
-                    getString(R.string.message_remap_starting),
-                    onSuccess = {
-                        // The old segment ids and custom room names are no
-                        // longer valid once the map is deleted.
-                        rooms = emptyList()
-                        renderRooms(emptyList())
-                        binding.roomsEmptyText.setText(R.string.rooms_remap_in_progress)
-                    },
-                ) { api.remap() }
-            }
+            .setPositiveButton(R.string.confirm_yes) { _, _ -> confirmRemapAction() }
             .show()
+    }
+
+    private fun confirmRemapAction() {
+        runCommand(
+            getString(R.string.message_remap_starting),
+            onSuccess = {
+                // The old segment ids and custom room names are no longer valid
+                // once the map is deleted.
+                rooms = emptyList()
+                renderRooms(emptyList())
+                binding.roomsEmptyText.setText(R.string.rooms_remap_in_progress)
+            },
+        ) { api.remap() }
     }
 
     private fun showRoomPicker(multi: Boolean, candidates: List<Room>) {
@@ -608,7 +689,8 @@ class MainActivity : AppCompatActivity() {
         // same command again. Silence TTS and give the audio route a moment
         // to settle before opening the microphone.
         tts?.stop()
-        clearMessage()
+        speechCompletion = null
+        if (pendingConfirmation == null) clearMessage()
         isListening = true
         lastPartialTranscript = null
         partialHeardAt = 0L
@@ -628,7 +710,9 @@ class MainActivity : AppCompatActivity() {
                 recognizer?.cancel()
                 resetVoiceUi()
                 binding.heardText.setText(R.string.speak_hint)
-                showMessage(getString(R.string.voice_timeout), MessageKind.ERROR)
+                if (!failPendingConfirmation()) {
+                    showMessage(getString(R.string.voice_timeout), MessageKind.ERROR)
+                }
             }
         }.also { mainHandler.postDelayed(it, LISTEN_TIMEOUT_MS) }
     }
@@ -729,13 +813,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun cancelListening() {
         if (!isListening) return
+        val hadPendingConfirmation = pendingConfirmation != null
         isListening = false
         recognizer?.cancel()
         removePendingVoiceCallbacks()
         resetVoiceUi()
         binding.heardText.setText(R.string.speak_hint)
+        clearPendingConfirmation()
         clearMessage()
         binding.micButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        if (hadPendingConfirmation) {
+            val text = getString(R.string.voice_confirm_cancelled)
+            showMessage(text, MessageKind.INFO)
+            speak(text)
+        }
     }
 
     private fun finishListening() {
@@ -923,6 +1014,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            val hadPendingConfirmation = pendingConfirmation != null
+            pendingConfirmation = null
             finishListening()
             if (error == SpeechRecognizer.ERROR_CLIENT) {
                 if (recognizerUsesGoogle) {
@@ -973,7 +1066,13 @@ class MainActivity : AppCompatActivity() {
             if (binding.heardText.text.toString() == getString(R.string.voice_listening)) {
                 binding.heardText.setText(R.string.speak_hint)
             }
-            showMessage(message, MessageKind.ERROR)
+            if (hadPendingConfirmation) {
+                val text = getString(R.string.voice_confirm_failed)
+                showMessage(text, MessageKind.ERROR)
+                speak(text)
+            } else {
+                showMessage(message, MessageKind.ERROR)
+            }
         }
 
         override fun onResults(results: Bundle?) {
@@ -991,7 +1090,9 @@ class MainActivity : AppCompatActivity() {
             finishListening()
             if (transcript.length < 2) {
                 binding.heardText.setText(R.string.speak_hint)
-                showMessage(getString(R.string.voice_no_match), MessageKind.ERROR)
+                if (!failPendingConfirmation()) {
+                    showMessage(getString(R.string.voice_no_match), MessageKind.ERROR)
+                }
                 return
             }
             noMatchAttempts = 0
@@ -1013,8 +1114,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleTranscript(transcript: String) {
         binding.heardText.text = getString(R.string.heard_format, transcript)
+        if (pendingConfirmation != null) {
+            handleConfirmationTranscript(transcript)
+            return
+        }
         when (val command = VoiceCommandParser.parse(transcript, rooms)) {
-            VoiceCommand.CleanAll -> confirmCleanAll()
+            VoiceCommand.CleanAll -> cleanWholeHome()
             VoiceCommand.Remap -> confirmRemap()
             VoiceCommand.Dock -> sendDock()
             VoiceCommand.Pause -> sendPause()
@@ -1023,7 +1128,7 @@ class MainActivity : AppCompatActivity() {
             VoiceCommand.SpeakStatus -> announceStatus()
             VoiceCommand.SpeakBattery -> announceBattery()
             is VoiceCommand.CleanRooms -> cleanSelectedRooms(command.rooms)
-            is VoiceCommand.CleanAllExcept -> confirmCleanAllExcept(command)
+            is VoiceCommand.CleanAllExcept -> cleanAllExcept(command)
 
             is VoiceCommand.AmbiguousRooms -> {
                 speak(getString(R.string.voice_ambiguous_room))
@@ -1098,6 +1203,44 @@ class MainActivity : AppCompatActivity() {
                     result != TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+
+            override fun onDone(utteranceId: String?) = finishSpeech(utteranceId)
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) = finishSpeech(utteranceId)
+
+            override fun onError(utteranceId: String?, errorCode: Int) =
+                finishSpeech(utteranceId)
+        })
+    }
+
+    /**
+     * Opens the microphone only after the confirmation question has actually
+     * been spoken. Starting earlier would let the recogniser hear the app's own
+     * prompt and interpret it as an answer.
+     */
+    private fun speakAndThen(text: String, onDone: () -> Unit) {
+        if (!ttsReady || text.isBlank()) {
+            onDone()
+            return
+        }
+        speechCompletion = onDone
+        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, SPEECH_ID_CONFIRM)
+        if (result != TextToSpeech.SUCCESS) {
+            speechCompletion = null
+            onDone()
+        }
+    }
+
+    private fun finishSpeech(utteranceId: String?) {
+        if (utteranceId != SPEECH_ID_CONFIRM) return
+        val callback = speechCompletion ?: return
+        speechCompletion = null
+        mainHandler.post {
+            if (!isFinishing && !isDestroyed) callback()
+        }
     }
 
     private fun speak(text: String) {
@@ -1157,12 +1300,19 @@ class MainActivity : AppCompatActivity() {
 
     private enum class VoiceUiState { IDLE, LISTENING, PROCESSING }
 
+    private data class PendingConfirmation(
+        val prompt: String,
+        val onConfirm: () -> Unit,
+        val attemptsLeft: Int,
+    )
+
     private companion object {
         const val STATUS_POLL_MS = 20_000L
         const val VOICE_TAG = "RobesmaVoice"
         const val TTS_SETTLE_MS = 280L
         const val LISTEN_TIMEOUT_MS = 20_000L
         const val PARTIAL_MAX_AGE_MS = 15_000L
+        const val SPEECH_ID_CONFIRM = "robesma-confirm"
         const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
     }
 }
