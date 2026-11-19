@@ -102,15 +102,20 @@ Let's Encrypt IP adresine sertifika vermez, alan adı gerekir:
 
 ## 4. Sunucuya bağlan ve projeyi indir
 
-Windows PowerShell'den (Oracle'ın indirdiği özel anahtarla):
+Windows PowerShell'den, depo kökünden (Oracle'ın indirdiği özel anahtarla):
 
 ```powershell
-ssh -i "$env:USERPROFILE\Downloads\ssh-key-2026-xx-xx.key" ubuntu@<PUBLIC_IP>
+ssh -i ".\deploy\ssh\ssh-key-2026-10-19.key" ubuntu@<PUBLIC_IP>
 ```
 
+> **Anahtar nerede durmalı?** Özel anahtarı `deploy/ssh/` altında tutabilirsiniz;
+> bu klasör `.gitignore` içindedir ve depoya **gitmez**. Anahtarı asla commit
+> etmeyin. İsterseniz `%USERPROFILE%\.ssh\` altında da tutabilirsiniz; komuttaki
+> yolu buna göre değiştirin.
+>
 > Ubuntu imajlarında kullanıcı adı **`ubuntu`**'dur. "UNPROTECTED PRIVATE KEY
 > FILE" uyarısı alırsanız anahtar dosyasının izinlerini daraltın:
-> `icacls "$env:USERPROFILE\Downloads\ssh-key-....key" /inheritance:r /grant:r "$($env:USERNAME):(R)"`
+> `icacls ".\deploy\ssh\ssh-key-....key" /inheritance:r /grant:r "$($env:USERNAME):(R)"`
 
 Depo **özel (private)** olduğu için salt-okunur bir GitHub jetonu gerekir:
 
@@ -279,6 +284,8 @@ gerekir; `.env`'i de güvenli bir yerde saklayın.
 - TLS Let's Encrypt ile sonlanır; yanıtlara `Strict-Transport-Security` eklenir.
 - `deploy/.env` → `chmod 600`; Fernet anahtarı ve eşleştirme kodu burada.
   **Asla commit etmeyin.**
+- `deploy/ssh/` yerel SSH özel anahtarı için ayrılmıştır ve `.gitignore`
+  içindedir. Anahtar dosyasını depoya eklemeyin; izinlerini kısıtlı tutun.
 - Roborock oturumu diskte Fernet ile şifreli; parolanız saklanmaz.
 - Telefon jetonu sunucuda yalnızca SHA-256 özetiyle tutulur; hız sınırı IP
   başına uygulanır ve istemcinin uydurduğu `X-Forwarded-For` yok sayılır.

@@ -13,6 +13,8 @@ data/
 research/
 tools/
 deploy/backups/
+# Yerel SSH anahtarlari: asla commit edilmemeli
+deploy/ssh/
 android/.gradle/
 android/build/
 android/app/build/
