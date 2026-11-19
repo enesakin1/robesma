@@ -369,6 +369,15 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
   uyum sağlar. Durum noktası yeşil (temizlik), sarı (duraklatıldı), kırmızı (hata),
   turkuaz (şarj/istasyonda) veya gri (çevrimdışı) olur.
 
+### Uygulama kilidi
+
+- Uygulama **ilk açılışta** ve arka planda **5 dakikadan uzun** kaldıktan sonra
+  açıldığında kilit ister. Ekran döndürme gibi yeniden oluşturmalarda sormaz.
+- Parmak izi kayıtlıysa parmak izi; yoksa telefonun **desen/PIN/parolası** kullanılır.
+- Telefonda ekran kilidi yoksa uygulama kilidi de devre dışıdır.
+- Bu bir **çocuk kilidi**dir: meraklı bir aile üyesinin uygulamayı açıp robotu
+  çalıştırmasını engeller; telefonun PIN'ini bilen birine karşı ek güvenlik iddiası yoktur.
+
 ---
 
 ## 8. Komut ayrıştırma nasıl çalışır?
@@ -437,11 +446,11 @@ kullanılır.
 ### Komutlar
 
 ```powershell
-# Arka uç (48 test)
+# Arka uç (54 test)
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (60 test)
+# Android birim testleri (69 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -449,7 +458,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ### Kapsam
 
-- **Arka uç (48):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
+- **Arka uç (54):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
   olması, çıkış, durum/pil, dinamik odalar, oda adı, tüm komutlar, hata eşlemesi
   (401/403/409/422/502/503/504), şifreli oturum, Q7 önceliği, belirsiz cihaz,
   oturum süresi, zaman aşımı, çevrimdışı, sınırlandırılmış cihaz keşfi
@@ -457,12 +466,13 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
   harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
   kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
-- **Android (60):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+- **Android (69):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
   kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (35: 12 zorunlu komut +
   varyantlar + hata durumları + gerçek robot oda adları + "hariç/dışında" kalıpları),
   sesli onay ayrıştırma (5: evet/hayır, karışık cevap, ilgisiz ve olumsuz cevaplar),
-  oda adı birleştirme (4: tek/iki/üç/boş oda), ses seviyesi RMS eşlemesi
-  (3: alt/orta/üst aralık).
+  uygulama kilidi (9: ekran kilidi yok, soğuk açılış, 5 dk sınırı, kısa/uzun arka plan,
+  dönüşte zamanlayıcı temizliği), oda adı birleştirme (4: tek/iki/üç/boş oda), ses
+  seviyesi RMS eşlemesi (3: alt/orta/üst aralık).
 
 ### Test edilen (mock/fake ile)
 

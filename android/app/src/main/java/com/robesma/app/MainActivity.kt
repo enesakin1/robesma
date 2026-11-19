@@ -2,6 +2,8 @@ package com.robesma.app
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,7 +30,10 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.airbnb.lottie.LottieProperty
@@ -42,6 +47,7 @@ import com.robesma.app.net.CommandResult
 import com.robesma.app.net.RobotStatus
 import com.robesma.app.net.Room
 import com.robesma.app.net.SecureStore
+import com.robesma.app.security.AppLockState
 import com.robesma.app.ui.VoiceLevel
 import com.robesma.app.voice.RoomNameFormatter
 import com.robesma.app.voice.VoiceCommand
@@ -82,6 +88,11 @@ class MainActivity : AppCompatActivity() {
     private var voiceButtonText: Int? = null
     private var pendingConfirmation: PendingConfirmation? = null
     private var speechCompletion: (() -> Unit)? = null
+    private lateinit var keyguardManager: KeyguardManager
+    private lateinit var biometricPrompt: BiometricPrompt
+    private var authInProgress = false
+    private var appLocked = false
+    private var activeDialog: AlertDialog? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val permissionLauncher =
@@ -95,6 +106,40 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val credentialLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                unlockApp()
+            } else {
+                authInProgress = false
+            }
+        }
+
+    private val biometricCallback = object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+            authInProgress = false
+            unlockApp()
+        }
+
+        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+            authInProgress = false
+            when (errorCode) {
+                BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                BiometricPrompt.ERROR_LOCKOUT,
+                BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
+                BiometricPrompt.ERROR_NO_BIOMETRICS,
+                BiometricPrompt.ERROR_HW_NOT_PRESENT,
+                -> launchDeviceCredential()
+
+                else -> Unit
+            }
+        }
+
+        override fun onAuthenticationFailed() {
+            // Keep the system prompt open so the user can retry.
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -102,6 +147,12 @@ class MainActivity : AppCompatActivity() {
 
         store = SecureStore(this)
         api = ApiClient(store)
+        keyguardManager = getSystemService(KeyguardManager::class.java)
+        biometricPrompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            biometricCallback,
+        )
 
         bindButtons()
         configureVoiceAnimation()
@@ -119,14 +170,55 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (store.isPaired()) {
+        if (!appLocked && store.isPaired()) {
             refreshAll()
         }
     }
 
     override fun onStart() {
         super.onStart()
-        pollJob?.cancel()
+        if (shouldLockNow()) {
+            lockApp()
+            // The prompt may have been dismissed while the app was in the
+            // background; offer it again on return. No-op while one is open.
+            requestUnlock()
+        } else {
+            AppLockState.onAppForegrounded()
+            showMainContent()
+        }
+    }
+
+    private fun shouldLockNow(): Boolean {
+        if (!store.isPaired()) return false
+        return AppLockState.shouldLock(
+            deviceSecure = keyguardManager.isDeviceSecure,
+            now = SystemClock.elapsedRealtime(),
+        )
+    }
+
+    private fun lockApp() {
+        if (appLocked) return
+        appLocked = true
+        stopStatusPolling()
+        // Dialogs live in their own window and would otherwise stay usable on
+        // top of the lock screen.
+        dismissActiveDialog()
+        binding.contentScroll.visibility = View.INVISIBLE
+        binding.lockOverlay.visibility = View.VISIBLE
+    }
+
+    private fun showMainContent() {
+        appLocked = false
+        binding.lockOverlay.visibility = View.GONE
+        binding.contentScroll.visibility = View.VISIBLE
+        startStatusPolling()
+        if (store.isPaired()) {
+            refreshAll()
+        }
+    }
+
+    private fun startStatusPolling() {
+        if (pollJob?.isActive == true) return
         pollJob = lifecycleScope.launch {
             while (isActive) {
                 delay(STATUS_POLL_MS)
@@ -135,9 +227,62 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onStop() {
+    private fun stopStatusPolling() {
         pollJob?.cancel()
         pollJob = null
+    }
+
+    private fun requestUnlock() {
+        if (!appLocked || authInProgress) return
+        if (!keyguardManager.isDeviceSecure) {
+            unlockApp()
+            return
+        }
+        val biometricAvailable =
+            BiometricManager.from(this)
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                BiometricManager.BIOMETRIC_SUCCESS
+        if (biometricAvailable) {
+            authInProgress = true
+            biometricPrompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(getString(R.string.app_lock_title))
+                    .setSubtitle(getString(R.string.app_lock_biometric_subtitle))
+                    .setNegativeButtonText(getString(R.string.app_lock_use_credential))
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .build(),
+            )
+        } else {
+            launchDeviceCredential()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchDeviceCredential() {
+        if (authInProgress) return
+        // KeyguardManager is the only way to fall back to the device pattern
+        // on API 23-29; Android 10 deprecated it in favour of BiometricPrompt
+        // with DEVICE_CREDENTIAL, which does not cover our minSdk.
+        val intent = keyguardManager.createConfirmDeviceCredentialIntent(
+            getString(R.string.app_lock_credential_title),
+            getString(R.string.app_lock_credential_description),
+        )
+        if (intent == null) {
+            unlockApp()
+            return
+        }
+        authInProgress = true
+        credentialLauncher.launch(intent)
+    }
+
+    private fun unlockApp() {
+        authInProgress = false
+        AppLockState.onUnlocked()
+        showMainContent()
+    }
+
+    override fun onStop() {
+        stopStatusPolling()
         // Do not let a recogniser or a delayed start that outlives the screen
         // send a command while the app is in the background.
         removePendingVoiceCallbacks()
@@ -168,6 +313,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ setup
 
     private fun bindButtons() {
+        binding.unlockButton.setOnClickListener { requestUnlock() }
         binding.micButton.setOnClickListener { requestMicrophone() }
         binding.cleanAllButton.setOnClickListener { cleanWholeHome() }
         binding.dockButton.setOnClickListener { sendDock() }
@@ -556,13 +702,29 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private fun showLockAwareDialog(dialog: AlertDialog) {
+        dismissActiveDialog()
+        activeDialog = dialog
+        dialog.setOnDismissListener {
+            if (activeDialog === dialog) activeDialog = null
+        }
+        dialog.show()
+    }
+
+    private fun dismissActiveDialog() {
+        val dialog = activeDialog
+        activeDialog = null
+        dialog?.dismiss()
+    }
+
     private fun showRemapDialog() {
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.confirm_remap_title)
             .setMessage(R.string.confirm_remap_message)
             .setNegativeButton(R.string.confirm_no, null)
             .setPositiveButton(R.string.confirm_yes) { _, _ -> confirmRemapAction() }
-            .show()
+            .create()
+        showLockAwareDialog(dialog)
     }
 
     private fun confirmRemapAction() {
@@ -605,7 +767,7 @@ class MainActivity : AppCompatActivity() {
                 cleanSelectedRooms(listOf(candidates[which]))
             }
         }
-        builder.show()
+        showLockAwareDialog(builder.create())
     }
 
     private fun showRenameDialog(room: Room) {
@@ -616,7 +778,7 @@ class MainActivity : AppCompatActivity() {
         }
         val container = FrameLayout(this).apply { addView(input) }
 
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.rename_title)
             .setMessage(R.string.rename_message)
             .setView(container)
@@ -641,7 +803,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .show()
+            .create()
+        showLockAwareDialog(dialog)
     }
 
     // ------------------------------------------------------------------ voice

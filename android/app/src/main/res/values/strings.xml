@@ -5,6 +5,15 @@
     <!-- Main screen -->
     <string name="main_title">Robot Süpürge</string>
     <string name="main_subtitle">Sesle veya tek dokunuşla kontrol edin.</string>
+
+    <!-- App lock -->
+    <string name="app_lock_title">Uygulama kilitli</string>
+    <string name="app_lock_description">Devam etmek için telefonunuzun kilidini açın.</string>
+    <string name="app_lock_unlock">Kilidi aç</string>
+    <string name="app_lock_biometric_subtitle">Parmak izinizi doğrulayın.</string>
+    <string name="app_lock_use_credential">Desen/PIN kullan</string>
+    <string name="app_lock_credential_title">Robesma kilitli</string>
+    <string name="app_lock_credential_description">Devam etmek için telefonunuzun desenini veya PIN’ini girin.</string>
     <string name="status_loading">Durum alınıyor…</string>
     <string name="battery_unknown">Pil: —</string>
     <string name="battery_format">Pil: %1$d%%</string>

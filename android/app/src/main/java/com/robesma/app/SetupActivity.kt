@@ -1,9 +1,11 @@
 package com.robesma.app
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -12,6 +14,7 @@ import com.robesma.app.databinding.ActivitySetupBinding
 import com.robesma.app.net.ApiClient
 import com.robesma.app.net.ApiException
 import com.robesma.app.net.SecureStore
+import com.robesma.app.security.AppLockState
 import kotlinx.coroutines.launch
 
 /**
@@ -55,6 +58,23 @@ class SetupActivity : AppCompatActivity() {
         binding.startButton.setOnClickListener { startApp() }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Returning to Settings after a long background stay must not bypass
+        // the app lock. Finishing hands control back to MainActivity, which
+        // shows the lock screen for the same shared state.
+        if (store.isPaired()) {
+            val keyguardManager = getSystemService(KeyguardManager::class.java)
+            if (AppLockState.shouldLock(
+                    deviceSecure = keyguardManager.isDeviceSecure,
+                    now = SystemClock.elapsedRealtime(),
+                )
+            ) {
+                finish()
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ pairing
 
     private fun pairPhone() {
@@ -72,6 +92,9 @@ class SetupActivity : AppCompatActivity() {
                 val token = api.pair(serverUrl, pairingCode, deviceName())
                 store.baseUrl = serverUrl
                 store.token = token
+                // The user just completed setup in this session; do not ask
+                // for the app lock again until the next cold start.
+                AppLockState.onUnlocked()
                 binding.loginSection.visibility = View.VISIBLE
                 binding.startButton.isEnabled = true
                 binding.pairingCodeInput.text?.clear()
