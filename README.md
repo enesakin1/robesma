@@ -27,17 +27,22 @@ keşfedilir ve kullanıcı bunlara istediği Türkçe adı verebilir.
 | 2 | "Mutfağı temizle." | Seçmeli tek oda temizliği | Uygulandı, mock ile test edildi |
 | 3 | "Yatak odasını temizle." | Seçmeli tek oda temizliği | Uygulandı, mock ile test edildi |
 | 4 | "Şu odaları temizle: salon ve mutfak." | Çoklu oda seçmeli temizlik | Uygulandı, mock ile test edildi |
-| 5 | "Bütün evi temizle." | Tam ev temizliği (`app_start`), onay diyaloğu | Uygulandı, mock ile test edildi |
-| 6 | "Oturma odası hariç tüm odaları temizle." | Oda listesinden hariç tutulanlar çıkarılıp kalanlar seçmeli temizlenir (`app_segment_clean`), onay diyaloğu | Uygulandı, mock ile test edildi |
+| 5 | "Bütün evi temizle." | Tam ev temizliği (`app_start`) | Uygulandı, mock ile test edildi |
+| 6 | "Oturma odası hariç tüm odaları temizle." | Oda listesinden hariç tutulanlar çıkarılıp kalanlar seçmeli temizlenir (`app_segment_clean`) | Uygulandı, mock ile test edildi |
 | 7 | "Robotu istasyona gönder." | Şarj istasyonuna dönüş (`app_charge`) | Uygulandı, mock ile test edildi |
 | 8 | "Temizliği durdur." | Durdur (`app_stop`) | Uygulandı, mock ile test edildi |
-| 9 | "Temizliğe devam et." | Devam (`app_start`, **yalnızca duraklatılmışsa**) | Uygulandı, mock ile test edildi |
+| 9 | "Temizliğe devam et." / "Devam et." | Devam (`app_start`; **duraklatılmışsa veya şarj için beklerken yarım kalmış iş varsa**) | Uygulandı, mock ile test edildi |
 | 10 | "Robotun durumunu söyle." | Durum + pil (TTS ile okunur) | Uygulandı, mock ile test edildi |
 | 11 | "Şarjı kaç?" | Pil yüzdesi (TTS ile okunur) | Uygulandı, mock ile test edildi |
-| 12 | "Yeniden haritalandır." / "Haritayı sil ve yeniden tara." | Mevcut haritayı sil (`del_map`) + hızlı haritalandırma (`app_start_build_map`), onay diyaloğu | Uygulandı, mock ile test edildi; fiziksel olarak denenmedi |
+| 12 | "Yeniden haritalandır." / "Haritayı sil ve yeniden tara." | Mevcut haritayı sil (`del_map`) + hızlı haritalandırma (`app_start_build_map`), sesli onay | Uygulandı, mock ile test edildi; fiziksel olarak denenmedi |
 
 Ek olarak: duraklatma, durum/pil yenileme, oda adı değiştirme, "Oda seç" ile
 listeden seçme, haritayı silip yeniden haritalandırma ve mikrofon izni/ses tanıma kapalıysa düğmelerle kullanım.
+
+**Şarj molası:** Pil azalınca robot kendiliğinden istasyona döner ve şarj olurken
+yarım kalan işi saklar. Bu sırada "Temizliğe devam et" ya da "Devam et" derseniz
+şarjın dolmasını beklemeden kaldığı yerden devam eder. Robot boştayken (yarım iş
+yokken) aynı komut yeni bir temizlik başlatmaz; güvenlik için reddedilir.
 
 > **Önemli:** Gerçek hesapla yalnızca **okuma** doğrulaması yapılmıştır (durum, pil,
 > harita ve oda listesi). Fiziksel temizlik ve harita silme/yeniden haritalandırma
@@ -190,6 +195,8 @@ docker run --rm -p 8080:8080 `
   **genel IPv4 dahil**, ayda 10 TB çıkış trafiği.
 - Hazır kit: [`deploy/KURULUM.md`](deploy/KURULUM.md) — VM oluşturma, Security
   List, DuckDNS, SSH anahtarı, tek komut kurulum, yedek ve sorun giderme.
+  Yerel özel SSH anahtarı `deploy/ssh/` altında tutulabilir; bu klasör
+  `.gitignore` ile depo dışında bırakılmıştır.
 - Oracle'ın Ubuntu imajları 80/443'ü `iptables` ile kapatır; `deploy/setup.sh`
   bu izinleri otomatik ekler ve kalıcı kaydeder.
 - **Gerçek VM'de doğrulandı (2026-10-20):** Ubuntu 24.04
@@ -346,9 +353,15 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
   `ERROR_NO_MATCH` verirse son kısmi cümle komut olarak değerlendirilir.
 - Robottan gelen odalar için otomatik oluşan **oda düğmeleri**.
   Bir odaya **uzun basarak** istediğiniz Türkçe adı verebilirsiniz.
-- **Tüm evi temizle** (onay ister), **Oda seç**, **Yenile**,
+- **Tüm evi temizle**, **Oda seç**, **Yenile**,
   **İstasyona dön**, **Duraklat**, **Devam et**, **Durdur**,
-  **Yeniden haritalandır** (haritayı siler; onay ister), **Ayarlar**.
+  **Yeniden haritalandır** (haritayı siler; sesli onay ister), **Ayarlar**.
+- **Sesli onay yalnızca yeniden haritalandırmada:** Haritayı silen bu işlem geri
+  alınamadığı için uygulama “evet”/“hayır” diye sorar. Onay duyulmazsa veya cevap
+  gelmezse işlem **başlatılmaz**. Telefonda ses tanıma, mikrofon izni ya da Türkçe
+  TTS yoksa erişilebilirlik için okunabilir onay diyaloğu gösterilir. Temizlik
+  komutları (tüm ev, “hariç” ve oda seçimi) söylendiği veya düğmeye basıldığı anda
+  başlar; ikinci bir onay istenmez.
 - Arayüz Material 3 renk paleti ve simgeler kullanır; telefonun **açık/koyu temasına**
   uyum sağlar. Durum noktası yeşil (temizlik), sarı (duraklatıldı), kırmızı (hata),
   turkuaz (şarj/istasyonda) veya gri (çevrimdışı) olur.
@@ -366,7 +379,8 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 - **Tahmin yok:** Bir söz birden çok odaya uyarsa veya hiçbir odaya uymazsa uygulama
   seçim diyaloğu gösterir.
 - Örnekler: "salonu süpür", "mutfağı temizle lütfen", "tüm evi süpür", "şarja git",
-  "kaldığı yerden devam", "pili kaç", "robot ne yapıyor", "yeniden haritalandır",
+  "kaldığı yerden devam", "temizliğe devam et", "devam et", "pili kaç",
+  "robot ne yapıyor", "yeniden haritalandır",
   "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat",
   "oturma odası hariç tüm odaları temizle", "salon ve mutfak dışında tüm evi temizle".
 - **Hariç tutma:** "X hariç tüm odaları/evi temizle" ve "X dışında..." kalıpları
@@ -389,7 +403,10 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 | Harita silme desteklenmiyor | Hızlı haritalandırma yine başlatılır; mesajda haritanın silinemediği belirtilir |
 | Harita silindi, haritalandırma başlamadı | `REMAP_PARTIAL`: açık uyarı + Roborock uygulamasından yeniden başlatma önerisi |
 | Zaten şarjda/istasyonda | Komut gönderilmez, "zaten istasyonda" denir |
-| Zaten duraklatılmış | "Devam et" güvenle çalışır; aksi halde reddedilir |
+| Zaten duraklatılmış | "Devam et" güvenle çalışır |
+| Şarjda, yarım kalmış temizlik | "Devam et" şarjın dolmasını beklemeden işi sürdürür; yarım iş yoksa komut reddedilir |
+| Sesli onay gelmez (yeniden haritalandırma) | "Onay alamadım. İşlem yapılmadı." denir; harita işlemi başlatılmaz |
+| Sesli onay yanlış anlaşılır | Bir kez daha sorulur; yine anlaşılmazsa işlem yapılmaz |
 | Yinelenen dokunuş | İşlem sürerken tüm düğmeler devre dışı |
 | Temizlik sürerken yeni oda komutu | 409: "Robot zaten temizlik yapıyor. Yeni bir temizlik için önce durdurun." |
 | Uygulama kendi sesli yanıtını duyması | Mikrofon açılırken TTS susturulur ve kısa bir bekleme eklenir; sesli yanıt tekrar komut olarak algılanmaz |
@@ -421,7 +438,7 @@ kullanılır.
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
-# Android birim testleri (55 test)
+# Android birim testleri (60 test)
 cd ..\android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat testDebugUnitTest
@@ -437,9 +454,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
   harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
   kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
-- **Android (55):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
+- **Android (60):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
   kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (35: 12 zorunlu komut +
   varyantlar + hata durumları + gerçek robot oda adları + "hariç/dışında" kalıpları),
+  sesli onay ayrıştırma (5: evet/hayır, karışık cevap, ilgisiz ve olumsuz cevaplar),
   oda adı birleştirme (4: tek/iki/üç/boş oda), ses seviyesi RMS eşlemesi
   (3: alt/orta/üst aralık).
 
@@ -532,7 +550,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 | Tam ev | `command.send(APP_START)` |
 | İstasyona dön | `command.send(APP_CHARGE)` |
 | Duraklat | `command.send(APP_PAUSE)` |
-| Devam | `command.send(APP_START)` (yalnızca duraklatılmışsa) |
+| Devam | `command.send(APP_START)` (duraklatılmışsa veya şarjda yarım iş varsa) |
 | Durdur | `command.send(APP_STOP)` |
 
 Q7 Max, V1 protokolüdür (`pv = "1.0"`, `device.v1_properties` dolu). B01 Q7

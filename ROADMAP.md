@@ -20,10 +20,10 @@ Desteklenen komutlar:
 | 2 | "Mutfağı temizle" | Tek oda seçmeli temizlik |
 | 3 | "Yatak odasını temizle" | Tek oda seçmeli temizlik |
 | 4 | "Şu odaları temizle: salon ve mutfak" | Çoklu oda seçmeli temizlik |
-| 5 | "Bütün evi temizle" | Tam ev temizliği (onaylı) |
+| 5 | "Bütün evi temizle" | Tam ev temizliği |
 | 6 | "Robotu istasyona gönder" | Şarj istasyonuna dönüş |
 | 7 | "Temizliği durdur" | Temizliği bitir |
-| 8 | "Temizliğe devam et" | Duraklatılmış temizliği sürdür |
+| 8 | "Temizliğe devam et" / "Devam et" | Duraklatılmış veya şarj molasındaki yarım temizliği sürdür |
 | 9 | "Robotun durumunu söyle" | Durum + pil bildirimi |
 | 10 | "Şarjı kaç?" | Pil yüzdesi bildirimi |
 | 11 | "Yeniden haritalandır" / "Haritayı sil ve yeniden tara" | Haritayı sil + hızlı haritalandırma (onaylı) |
@@ -90,14 +90,16 @@ Kaynak: `research/python-roborock` (GitHub `Python-roborock/python-roborock`, ma
 | Tam ev | `command.send(RoborockCommand.APP_START)` |
 | İstasyona dön | `command.send(RoborockCommand.APP_CHARGE)` |
 | Duraklat | `command.send(RoborockCommand.APP_PAUSE)` |
-| Devam et | Yalnızca `state == paused` iken `command.send(RoborockCommand.APP_START)` |
+| Devam et | `state == paused` veya şarjda yarım iş (`state in {8, 100}` ve `in_cleaning != 0`) iken `command.send(RoborockCommand.APP_START)` |
 | Durdur | `command.send(RoborockCommand.APP_STOP)` |
 
 Q7 Max, `pv = "1.0"` olan V1 cihazdır. B01 Q7 (`sc...` model) harita/oda desteğinden
 farklıdır; bu proje V1 yolunu kullanır ve cihaz V1 değilse açık hata verir.
 
-**Kritik güvenlik kuralı:** `app_start`, duraklatılmış durumda değilken "devam et"
-olarak kullanılmaz. Aksi halde beklenmeyen tam ev temizliği başlatılabilir.
+**Kritik güvenlik kuralı:** `app_start`, yalnızca robot duraklatılmışsa veya şarj
+için istasyondayken yarım kalmış bir iş varsa (`in_cleaning != 0`) "devam et" olarak
+kullanılır. Boştaki/bitmiş işli istasyon robotuna gönderilmez; aksi halde beklenmeyen
+tam ev temizliği başlatılabilir.
 
 ---
 
@@ -124,7 +126,7 @@ Tüm uçlar (pairing hariç) `Authorization: Bearer <cihaz-jetonu>` ister.
 | POST | `/api/v1/commands/clean-all` | Tam ev temizliği |
 | POST | `/api/v1/commands/dock` | İstasyona dön |
 | POST | `/api/v1/commands/pause` | Duraklat |
-| POST | `/api/v1/commands/resume` | Devam et (yalnızca duraklatılmışsa) |
+| POST | `/api/v1/commands/resume` | Devam et (duraklatılmışsa veya şarjda yarım iş varsa) |
 | POST | `/api/v1/commands/stop` | Durdur |
 | POST | `/api/v1/commands/remap` | Haritayı sil + hızlı haritalandır |
 
@@ -184,7 +186,8 @@ HTTP eşlemesi: 400 doğrulama, 401 kimlik/oturum, 404 kaynak, 409 meşgul/durum
 - Normalizasyon: küçük harf, Türkçe I/İ/ı/i katlama, aksan/birleşik karakter sadeleştirme,
   noktalama temizliği, boşluk sadeleştirme, yaygın transkripsiyon varyantları.
 - Eşleşmeyen veya birden fazla odaya uyan ad → tahmin yok, kullanıcıya seçim sorulur.
-- Tam ev temizliği ve "temizliği durdur" için onay diyaloğu; tek oda için onay yok.
+- Onay yalnızca haritayı silen/yeniden haritalandıran işlemde istenir; temizlik
+  komutları (tüm ev dahil) söylendiği anda çalışır, ikinci onay istenmez.
 - Yinelenen dokunuşlar istek sürerken devre dışı; arka uçta cihaz başına kilit.
 
 ### 4.4 Geliştirme protokolü
@@ -466,3 +469,5 @@ Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
 | 2026-10-21 | 10 | **Sesli komut düzeltmesi:** mikrofon açılırken TTS susturuluyor; uygulamanın kendi oda adlı yanıtını duyup aynı komutu tekrar göndermesi engellendi. Reddedilen komutlar sesli okunuyor; `DEVICE_BUSY` mesajı açıklayıcı. Gerçek robot oda adlarıyla eşleme testi. Android `1.1.1` (`versionCode 3`); pytest 48, Gradle 43, lint 0 hata. |
 | 2026-10-21 | 11 | **Sesli arayüz animasyonu:** "Konuş" paneli `VoiceWaveView` ile yenilendi; dalga mikrofon RMS seviyesiyle yükseliyor, düğme hafifçe büyüyor. `onPartialResults` açılarak algılanan cümle canlı gösteriliyor; "Dinliyorum…" / "Anlaşılıyor…" durumları eklendi. Emülatörde dinleme durumu doğrulandı; fiziksel komut gönderilmedi. Android `1.1.2` (`versionCode 4`); pytest 48, Gradle 46, lint 0 hata. |
 | 2026-10-21 | 12 | **Ses tanıma ve animasyon düzeltmesi:** hatalı dil ekstraları kaldırıldı, Google tanıyıcı tercihi ve `<queries>` eklendi; `ERROR_NO_MATCH` sırasında kısmi cümle kurtarılıyor; 20 s zaman aşımı ve tekrar basınca iptal eklendi. `VoiceWaveView` yerine Lottie `voice_wave` animasyonu kullanıldı; düğme artık ölçeklenmiyor. Android `1.1.3` (`versionCode 5`); pytest 48, Gradle 46, lint 0 hata, `assembleDebug` başarılı. Gerçek telefonda henüz doğrulanmadı. |
+| 2026-11-12 | 12 | **Onay sadeleştirmesi:** sesli onay yalnızca haritayı silen/yeniden haritalandıran işlemde kaldı. Tüm ev ve "hariç" temizliği komut söylendiğinde veya düğmeye basıldığında ikinci onay istemeden başlıyor; kullanılmayan onay dizeleri ve diyaloglar kaldırıldı. |
+| 2026-11-19 | 13 | **Şarj molasından devam:** pil azalınca istasyona dönen robotun yarım kalan işi `in_cleaning` alanıyla ayırt ediliyor. "Temizliğe devam et" / "Devam et" şarjın dolmasını beklemeden `app_start` gönderiyor; boştaki istasyon robotuna aynı komut gönderilmiyor. pytest 51. |
