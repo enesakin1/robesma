@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, call
 
 import pytest
-from roborock.exceptions import RoborockInvalidCredentials, RoborockTimeout
+from roborock.exceptions import RoborockException, RoborockInvalidCredentials, RoborockTimeout
 from roborock.roborock_typing import RoborockCommand
 
 from app.config import Settings
@@ -526,6 +526,86 @@ async def test_status_timeout_is_mapped(settings: Settings) -> None:
     with pytest.raises(AppError) as error:
         await service._read_status(device)
     assert error.value.code == "ROBOROCK_TIMEOUT"
+
+
+@pytest.mark.asyncio
+async def test_generic_command_timeout_is_mapped_to_timeout(settings: Settings) -> None:
+    service = make_service(settings)
+    fake_status = SimpleNamespace(
+        refresh=AsyncMock(side_effect=RoborockException("Command timed out after 10.0s"))
+    )
+    device = SimpleNamespace(
+        v1_properties=SimpleNamespace(status=fake_status),
+        device_info=SimpleNamespace(online=True),
+    )
+
+    with pytest.raises(AppError) as error:
+        await service._read_status(device)
+
+    assert error.value.code == "ROBOROCK_TIMEOUT"
+
+
+@pytest.mark.asyncio
+async def test_transient_status_failure_is_retried_once(settings: Settings) -> None:
+    service = make_service(settings)
+    service._read_status = AsyncMock(
+        side_effect=[
+            AppError("BACKEND_ERROR", "geçici", 502),
+            status(3),
+        ]
+    )
+
+    result = await service._read_status_with_retry(object(), retry_delay=0)
+
+    assert result["state_code"] == 3
+    assert service._read_status.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_status_retry_gives_up_after_one_attempt(settings: Settings) -> None:
+    service = make_service(settings)
+    service._read_status = AsyncMock(
+        side_effect=[
+            AppError("ROBOROCK_TIMEOUT", "geçici", 504),
+            AppError("ROBOROCK_TIMEOUT", "hâlâ geçici", 504),
+        ]
+    )
+
+    with pytest.raises(AppError) as error:
+        await service._read_status_with_retry(object(), retry_delay=0)
+
+    assert error.value.code == "ROBOROCK_TIMEOUT"
+    assert service._read_status.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_auth_failure_is_not_retried(settings: Settings) -> None:
+    service = make_service(settings)
+    service._read_status = AsyncMock(
+        side_effect=AppError("AUTH_EXPIRED", "oturum bitti", 401)
+    )
+
+    with pytest.raises(AppError) as error:
+        await service._read_status_with_retry(object(), retry_delay=0)
+
+    assert error.value.code == "AUTH_EXPIRED"
+    service._read_status.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_transient_room_failure_is_retried_once(settings: Settings) -> None:
+    service = make_service(settings)
+    service._read_rooms = AsyncMock(
+        side_effect=[
+            AppError("ROOMS_UNAVAILABLE", "geçici", 422),
+            {"ok": True, "rooms": []},
+        ]
+    )
+
+    result = await service._read_rooms_with_retry(object(), status(3), retry_delay=0)
+
+    assert result["rooms"] == []
+    assert service._read_rooms.await_count == 2
 
 
 @pytest.mark.asyncio

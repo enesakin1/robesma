@@ -85,6 +85,9 @@ from .turkish import (
 
 _LOGGER = logging.getLogger(__name__)
 _PENDING_LOGIN_TTL = 600.0
+# Failures that are worth one immediate retry: the Roborock channel can drop a
+# single request and recover on the next one (seen with the Q7 Max at idle).
+_TRANSIENT_READ_CODES = {"BACKEND_ERROR", "ROBOROCK_TIMEOUT", "DEVICE_OFFLINE"}
 
 
 @dataclass
@@ -473,7 +476,12 @@ class RoborockService:
         except (RoborockConnectionException, RoborockBackoffException, aiohttp.ClientError, OSError) as exc:
             raise device_offline() from exc
         except RoborockException as exc:
-            _LOGGER.warning("Status refresh failed (%s)", type(exc).__name__)
+            _LOGGER.warning("Status refresh failed (%s: %.300s)", type(exc).__name__, exc)
+            if "timed out" in str(exc).casefold():
+                # The library raises a generic RoborockException (not
+                # RoborockTimeout) when both its local and MQTT attempts run
+                # out of time.
+                raise roborock_timeout() from exc
             raise roborock_unavailable() from exc
 
         state_code = _enum_int(status.state)
@@ -500,19 +508,56 @@ class RoborockService:
             "online": online,
         }
 
+    async def _read_status_with_retry(
+        self,
+        device: RoborockDevice,
+        *,
+        retry_delay: float = 0.5,
+    ) -> dict[str, Any]:
+        """Retry one transient status failure before surfacing it to the app.
+
+        The robot's cloud/MQTT channel occasionally drops a single request and
+        answers the next one; without this the user sees "Roborock
+        bağlantısında bir sorun oluştu" until the official app wakes the robot.
+        """
+        try:
+            return await self._read_status(device)
+        except AppError as exc:
+            if exc.code not in _TRANSIENT_READ_CODES:
+                raise
+            _LOGGER.info("Transient robot status failure (%s); retrying once", exc.code)
+            await asyncio.sleep(retry_delay)
+            return await self._read_status(device)
+
+    async def _read_rooms_with_retry(
+        self,
+        device: RoborockDevice,
+        status: dict[str, Any],
+        *,
+        retry_delay: float = 0.5,
+    ) -> dict[str, Any]:
+        try:
+            return await self._read_rooms(device, status)
+        except AppError as exc:
+            if exc.code not in _TRANSIENT_READ_CODES and exc.code != "ROOMS_UNAVAILABLE":
+                raise
+            _LOGGER.info("Transient robot room failure (%s); retrying once", exc.code)
+            await asyncio.sleep(retry_delay)
+            return await self._read_rooms(device, status)
+
     async def status(self) -> dict[str, Any]:
         device = await self._ensure_device()
-        result = await self._read_status(device)
+        result = await self._read_status_with_retry(device)
         if not result["online"]:
             raise device_offline()
         return result
 
     async def rooms(self) -> dict[str, Any]:
         device = await self._ensure_device()
-        status = await self._read_status(device)
+        status = await self._read_status_with_retry(device)
         if not status["online"]:
             raise device_offline()
-        return await self._read_rooms(device, status)
+        return await self._read_rooms_with_retry(device, status)
 
     async def _read_rooms(self, device: RoborockDevice, status: dict[str, Any]) -> dict[str, Any]:
         if device.v1_properties is None:
@@ -531,7 +576,9 @@ class RoborockService:
         except (asyncio.TimeoutError, TimeoutError, RoborockTimeout) as exc:
             raise roborock_timeout() from exc
         except RoborockException as exc:
-            _LOGGER.warning("Room discovery failed (%s)", type(exc).__name__)
+            _LOGGER.warning("Room discovery failed (%s: %.300s)", type(exc).__name__, exc)
+            if "timed out" in str(exc).casefold():
+                raise roborock_timeout() from exc
             raise rooms_unavailable() from exc
 
         if not mappings:
@@ -587,7 +634,7 @@ class RoborockService:
 
         try:
             device = await self._ensure_device()
-            status = await self._read_status(device)
+            status = await self._read_status_with_retry(device)
             if not status["online"]:
                 raise device_offline()
             return await self._execute_locked(device, status, action, segment_ids or [])

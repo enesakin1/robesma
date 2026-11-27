@@ -398,6 +398,7 @@ Uygulama ilk açılışta sizi **Kurulum** ekranına götürür:
 | Durum | Davranış |
 |-------|----------|
 | Robot çevrimdışı | "Robot çevrimiçi değil..." mesajı; komut gönderilmez |
+| Geçici Roborock kopması | Durum/oda okuması bir kez otomatik yeniden denenir; sürerse açıklayıcı hata gösterilir |
 | Oturum süresi bitti | "Yeniden giriş yapın"; Kurulum ekranı açılır |
 | Harita/oda yok | "Oda listesi alınamadı" + tam ev alternatifi |
 | Bilinmeyen oda | Seçim diyaloğu; asla tahminle temizlik başlatılmaz |
@@ -437,7 +438,7 @@ kullanılır.
 ### Komutlar
 
 ```powershell
-# Arka uç (48 test)
+# Arka uç (59 test)
 cd backend
 .\.venv\Scripts\python.exe -m pytest
 
@@ -449,14 +450,16 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ### Kapsam
 
-- **Arka uç (48):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
+- **Arka uç (59):** eşleştirme, geçersiz/eksik jeton, ikinci eşleştirmenin kilitli
   olması, çıkış, durum/pil, dinamik odalar, oda adı, tüm komutlar, hata eşlemesi
   (401/403/409/422/502/503/504), şifreli oturum, Q7 önceliği, belirsiz cihaz,
   oturum süresi, zaman aşımı, çevrimdışı, sınırlandırılmış cihaz keşfi
   (`ROBOROCK_CONNECT_TIMEOUT`), olay döngüsü fabrikası (Windows Proactor regresyonu),
   harita silme + hızlı haritalandırma sırası, haritasız/eksik harita durumu,
   harita silme desteklenmezse devam, kısmi başarısızlık (`REMAP_PARTIAL`),
-  kullanıcı dostu başarı mesajları (teknik "doğrulandı" ifadeleri yok).
+  geçici Roborock kopmalarında tek otomatik yeniden deneme, kütüphanenin genel
+  "timed out" hatasının 504'e eşlenmesi, kullanıcı dostu başarı mesajları
+  (teknik "doğrulandı" ifadeleri yok).
 - **Android (60):** Türkçe normalleştirme (4), oda eşleme (9: ekler, k→ğ, çoklu
   kelime, çoklu oda, belirsizlik, özgüllük), komut ayrıştırma (35: 12 zorunlu komut +
   varyantlar + hata durumları + gerçek robot oda adları + "hariç/dışında" kalıpları),
