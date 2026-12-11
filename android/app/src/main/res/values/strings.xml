@@ -150,5 +150,5 @@
     <string name="cd_room_button">Clean %1$s</string>
 
     <!-- Third-party credits -->
-    <string name="credits">Voice wave: youngjun kim · LottieFiles\nLottie for Android: Airbnb · Apache 2.0</string>
+    <string name="credits">Voice wave: drawn in code \u00b7 no third-party assets</string>
 </resources>

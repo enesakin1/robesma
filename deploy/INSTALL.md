@@ -11,7 +11,7 @@ computer at home needs to stay on; the phone app connects over HTTPS.
 
 > **Why Oracle?** On Google Cloud an e2-micro VM is free but its **external
 > IPv4 is billed** (~$3.65/month). Oracle includes the public IP in Always
-> Free. Google Cloud alternative: [`KURULUM-GCP.md`](KURULUM-GCP.md).
+> Free. Google Cloud alternative: [`INSTALL-GCP.md`](INSTALL-GCP.md).
 
 > Technical summary: the `backend` container (FastAPI + python-roborock)
 > publishes no port; only `caddy` listens on 80/443 and obtains the Let's

@@ -147,15 +147,12 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <com.airbnb.lottie.LottieAnimationView
+                <com.robesma.app.ui.VoiceWaveView
                     android:id="@+id/voiceWave"
                     android:layout_width="match_parent"
-                    android:layout_height="96dp"
+                    android:layout_height="84dp"
                     android:layout_marginTop="2dp"
-                    android:importantForAccessibility="no"
-                    app:lottie_autoPlay="false"
-                    app:lottie_loop="true"
-                    app:lottie_rawRes="@raw/voice_wave" />
+                    android:importantForAccessibility="no" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/micButton"

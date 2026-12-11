@@ -8,8 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.ColorFilter
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -32,9 +30,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.airbnb.lottie.LottieProperty
-import com.airbnb.lottie.model.KeyPath
-import com.airbnb.lottie.value.LottieValueCallback
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.robesma.app.databinding.ActivityMainBinding
 import com.robesma.app.net.ApiClient
@@ -44,6 +39,7 @@ import com.robesma.app.net.RobotStatus
 import com.robesma.app.net.Room
 import com.robesma.app.net.SecureStore
 import com.robesma.app.ui.VoiceLevel
+import com.robesma.app.ui.VoiceWaveView
 import com.robesma.app.voice.RoomNameFormatter
 import com.robesma.app.voice.VoiceCommand
 import com.robesma.app.voice.VoiceCommandParser
@@ -109,7 +105,6 @@ class MainActivity : AppCompatActivity() {
         api = ApiClient(store) { AppLanguage.current(this) }
 
         bindButtons()
-        configureVoiceAnimation()
         initTextToSpeech()
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -158,7 +153,6 @@ class MainActivity : AppCompatActivity() {
         removePendingVoiceCallbacks()
         clearPendingConfirmation()
         stopVoiceLevelAnimation()
-        binding.voiceWave.pauseAnimation()
         if (isListening) {
             isListening = false
             recognizer?.cancel()
@@ -661,23 +655,6 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ voice
 
-    private fun configureVoiceAnimation() {
-        val tint: ColorFilter = PorterDuffColorFilter(
-            ContextCompat.getColor(this, R.color.md_primary),
-            PorterDuff.Mode.SRC_IN,
-        )
-        binding.voiceWave.addValueCallback(
-            KeyPath("**"),
-            LottieProperty.COLOR_FILTER,
-            LottieValueCallback<ColorFilter>(tint),
-        )
-        binding.voiceWave.setFailureListener { error ->
-            Log.e(VOICE_TAG, "Voice animation failed to load", error)
-        }
-        binding.voiceWave.progress = 0f
-        binding.voiceWave.alpha = 0.45f
-    }
-
     private fun requestMicrophone() {
         if (isListening) {
             cancelListening()
@@ -867,7 +844,6 @@ class MainActivity : AppCompatActivity() {
     private fun setVoiceUi(state: VoiceUiState, buttonText: Int) {
         if (voiceState == state && voiceButtonText == buttonText) {
             if (state != VoiceUiState.IDLE) {
-                if (!binding.voiceWave.isAnimating) binding.voiceWave.playAnimation()
                 startVoiceLevelAnimation()
             }
             return
@@ -878,30 +854,16 @@ class MainActivity : AppCompatActivity() {
         binding.micButton.contentDescription = getString(
             if (state == VoiceUiState.IDLE) R.string.cd_mic_button else R.string.cd_mic_cancel,
         )
+        binding.voiceWave.setMode(
+            when (state) {
+                VoiceUiState.IDLE -> VoiceWaveView.Mode.IDLE
+                VoiceUiState.LISTENING -> VoiceWaveView.Mode.LISTENING
+                VoiceUiState.PROCESSING -> VoiceWaveView.Mode.PROCESSING
+            },
+        )
         when (state) {
-            VoiceUiState.IDLE -> {
-                stopVoiceLevelAnimation()
-                binding.voiceWave.pauseAnimation()
-                binding.voiceWave.progress = 0f
-                binding.voiceWave.scaleX = 1f
-                binding.voiceWave.scaleY = 1f
-                binding.voiceWave.alpha = 0.45f
-                binding.voiceWave.speed = 1f
-            }
-
-            VoiceUiState.LISTENING -> {
-                binding.voiceWave.speed = 1f
-                binding.voiceWave.alpha = 0.95f
-                if (!binding.voiceWave.isAnimating) binding.voiceWave.playAnimation()
-                startVoiceLevelAnimation()
-            }
-
-            VoiceUiState.PROCESSING -> {
-                binding.voiceWave.speed = 0.8f
-                binding.voiceWave.alpha = 0.8f
-                if (!binding.voiceWave.isAnimating) binding.voiceWave.playAnimation()
-                startVoiceLevelAnimation()
-            }
+            VoiceUiState.IDLE -> stopVoiceLevelAnimation()
+            VoiceUiState.LISTENING, VoiceUiState.PROCESSING -> startVoiceLevelAnimation()
         }
     }
 
@@ -930,11 +892,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyVoiceLevel() {
-        // Only the animation is scaled. The button below stays fixed, so
-        // repeated RMS callbacks cannot make it grow, shrink or jitter.
-        binding.voiceWave.scaleX = 0.98f + voiceLevel * 0.14f
-        binding.voiceWave.scaleY = 0.96f + voiceLevel * 0.22f
-        binding.voiceWave.alpha = 0.78f + voiceLevel * 0.22f
+        // Only the wave reacts to the microphone level. The button below
+        // stays fixed, so repeated RMS callbacks cannot make it jitter.
+        binding.voiceWave.setLevel(voiceLevel)
     }
 
     private fun stopVoiceLevelAnimation() {

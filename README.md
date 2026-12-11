@@ -41,8 +41,8 @@ into logs or chat (PAIRING_CODE once in your final summary is OK).
 If a step fails, stop and show me the exact error instead of guessing.
 ```
 
-Manual equivalent: [`deploy/KURULUM.md`](deploy/KURULUM.md) (Oracle) /
-[`deploy/KURULUM-GCP.md`](deploy/KURULUM-GCP.md) (Google Cloud).
+Manual equivalent: [`deploy/INSTALL.md`](deploy/INSTALL.md) (Oracle) /
+[`deploy/INSTALL-GCP.md`](deploy/INSTALL-GCP.md) (Google Cloud).
 
 ## Quick start (local dev)
 
@@ -131,9 +131,9 @@ server to the exact robot name to pick one.
 ## Hosting
 
 One small always-on VM is enough. Recommended: **Oracle Cloud Always Free**
-($0/month, public IPv4 included) — see `deploy/KURULUM.md`. Alternative:
+($0/month, public IPv4 included) — see `deploy/INSTALL.md`. Alternative:
 Google Cloud e2-micro (~$3.65/month for the external IP) — see
-`deploy/KURULUM-GCP.md`. The kit is Docker Compose (`backend` + `caddy`),
+`deploy/INSTALL-GCP.md`. The kit is Docker Compose (`backend` + `caddy`),
 a one-shot `setup.sh`, and `backup.sh` for the SQLite database.
 
 ## Repository layout
@@ -153,7 +153,6 @@ Protocol, commands and full history: [`ROADMAP.md`](ROADMAP.md).
 - V1-protocol vacuums only (see the supported list above), and only the
   Q7 Max is owner-tested on real hardware. Automated tests run against a
   mocked robot, never a physical one.
-- Voice wave animation: "voice_wave" by **youngjun kim** (LottieFiles,
-  Simple License); Lottie for Android by Airbnb (Apache 2.0).
-- This project itself is MIT licensed (see [LICENSE](LICENSE)), except the
-  third-party animation above.
+- The voice wave animation is drawn in code by a custom view (no
+  third-party animation assets).
+- This project itself is MIT licensed (see [LICENSE](LICENSE)).

@@ -2,7 +2,7 @@
 
 > **Note:** This is the **alternative** hosting path (~$3.65/month; the
 > external IP is billed). For the permanent free ($0) setup see
-> [`KURULUM.md`](KURULUM.md) → Oracle Cloud Always Free.
+> [`INSTALL.md`](INSTALL.md) → Oracle Cloud Always Free.
 
 This guide installs the backend on an **always-on** Google Cloud VM. No
 computer at home needs to stay on; the phone app connects over HTTPS.
