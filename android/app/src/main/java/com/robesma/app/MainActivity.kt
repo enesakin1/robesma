@@ -1023,6 +1023,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 if (partial != null) {
                     noMatchAttempts = 0
+                    forceDefaultRecognizer = false
                     finishListening()
                     handleTranscript(partial)
                     return
@@ -1111,6 +1112,9 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             noMatchAttempts = 0
+            // A successful result proves the preferred recogniser works;
+            // undo any earlier fallback to the default recogniser.
+            forceDefaultRecognizer = false
             handleTranscript(transcript)
         }
 
@@ -1217,10 +1221,19 @@ class MainActivity : AppCompatActivity() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 var result = tts?.setLanguage(Locale.forLanguageTag(AppLanguage.speechTag(appLanguage())))
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                // Only fall back to the system voice when it speaks the same
+                // language as the app; otherwise the confirmation flow would
+                // speak an unintelligible prompt. ttsReady=false makes it use
+                // the dialog fallback instead.
+                val defaultMatchesApp = AppLanguage.normalize(Locale.getDefault().toLanguageTag()) ==
+                    appLanguage()
+                if ((result == TextToSpeech.LANG_MISSING_DATA ||
+                        result == TextToSpeech.LANG_NOT_SUPPORTED) && defaultMatchesApp
+                ) {
                     result = tts?.setLanguage(Locale.getDefault())
                 }
-                ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                ttsReady = result != null &&
+                    result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
