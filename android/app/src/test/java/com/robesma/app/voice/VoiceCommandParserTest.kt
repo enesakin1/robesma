@@ -385,4 +385,46 @@ class VoiceCommandParserTest {
         assertTrue(cmd is VoiceCommand.AmbiguousRooms)
     }
 
+
+    // ------------------------------------------------- broader phrasing coverage
+
+    @Test
+    fun `english additional phrasings`() {
+        assertEquals(VoiceCommand.Dock, parseEn("Go home."))
+        assertEquals(VoiceCommand.Dock, parseEn("Head home please."))
+        assertEquals(VoiceCommand.Pause, parseEn("Hold on a moment."))
+        assertEquals(VoiceCommand.Resume, parseEn("Keep cleaning."))
+        assertEquals(VoiceCommand.Resume, parseEn("Start again."))
+        assertEquals(VoiceCommand.Stop, parseEn("Halt."))
+        assertEquals(VoiceCommand.SpeakStatus, parseEn("Where are you?"))
+        assertEquals(VoiceCommand.SpeakStatus, parseEn("Are you done?"))
+        assertEquals(VoiceCommand.SpeakStatus, parseEn("Is it cleaning?"))
+        assertEquals(VoiceCommand.CleanAll, parseEn("Do a full clean."))
+        assertEquals(VoiceCommand.CleanAll, parseEn("Clean the full house."))
+        assertEquals(VoiceCommand.Remap, parseEn("Redo the map."))
+        assertEquals(VoiceCommand.Remap, parseEn("Delete map and start over."))
+    }
+
+    @Test
+    fun `turkish additional phrasings`() {
+        assertEquals(VoiceCommand.Dock, parse("Eve dön."))
+        assertEquals(VoiceCommand.Dock, parse("Yuvaya dön."))
+        assertEquals(VoiceCommand.CleanAll, parse("Temizliği başlat."))
+        assertEquals(VoiceCommand.CleanAll, parse("Her tarafı temizle."))
+        assertEquals(VoiceCommand.Resume, parse("Kaldığın yerden."))
+    }
+
+    @Test
+    fun `negated commands never execute`() {
+        // English negations block the matching action entirely.
+        assertEquals(VoiceCommand.Unknown, parseEn("Don't clean the kitchen."))
+        assertEquals(VoiceCommand.Unknown, parseEn("Do not vacuum the bedroom."))
+        assertEquals(VoiceCommand.Unknown, parseEn("Never remap the map."))
+        assertEquals(VoiceCommand.Unknown, parseEn("Don't stop cleaning."))
+        // Turkish negations likewise.
+        assertEquals(VoiceCommand.Unknown, parse("Mutfağı temizleme."))
+        assertEquals(VoiceCommand.Unknown, parse("Temizliği başlatma."))
+        assertEquals(VoiceCommand.Unknown, parse("İstasyona gitme."))
+    }
+
 }

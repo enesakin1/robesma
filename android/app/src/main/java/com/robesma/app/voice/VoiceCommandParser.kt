@@ -28,6 +28,11 @@ object VoiceCommandParser {
         val text = TextNormalizer.normalize(transcript, lang)
         if (text.isBlank()) return VoiceCommand.Unknown
 
+        // A negated command must never execute ("don't clean the kitchen",
+        // "mutfağı temizleme"): substring matching would otherwise happily
+        // find the room/verb inside the negation. Unknown is the safe answer.
+        if (vocab.negations.any { text.contains(it) }) return VoiceCommand.Unknown
+
         if (vocab.remap.any { text.contains(it) }) return VoiceCommand.Remap
         if (vocab.dock.any { text.contains(it) }) return VoiceCommand.Dock
         if (vocab.battery.any { text.contains(it) }) return VoiceCommand.SpeakBattery
@@ -124,6 +129,7 @@ object VoiceCommandParser {
 
     private data class Vocab(
         val language: String,
+        val negations: List<String>,
         val exclusionWords: Set<String>,
         val exclusionPhrases: List<String>,
         val allRoomWords: Set<String>,
@@ -142,6 +148,9 @@ object VoiceCommandParser {
 
     private val TR = Vocab(
         language = AppLanguage.TURKISH,
+        negations = listOf(
+            "temizleme", "supurme", "baslatma", "yapma", "gitme", "donme",
+        ),
         exclusionWords = setOf("haric", "harici", "haricinde", "haricindeki", "disinda", "disindaki"),
         exclusionPhrases = emptyList(),
         allRoomWords = setOf(
@@ -178,15 +187,17 @@ object VoiceCommandParser {
         dock = listOf(
             "istasyon", "sarja git", "sarja gonder", "sarja don", "sarj olmaya",
             "sarj et", "geri don", "dona don", "yuvasina", "yuvalan", "sarjina don",
+            "eve don", "eve geri don", "yuvaya don", "docka git", "doka don",
         ),
         battery = listOf("sarj", "pil", "batarya", "enerji"),
         cleanAll = listOf(
             "butun ev", "tum ev", "evi temizle", "evi supur", "her yeri", "bastan sona",
             "tum odalar", "butun odalar", "ev temizligi", "butun daire", "tum daire",
+            "temizligi baslat", "supurmeye basla", "her tarafi temizle",
         ),
         stop = listOf("durdur", "iptal", "bitir", "son ver", "kes"),
         pause = listOf("duraklat", "beklet", "bekle", "mola", "ara ver"),
-        resume = listOf("devam", "kaldigi yerden", "sur dur"),
+        resume = listOf("devam", "kaldigin yerden", "kaldigi yerden", "sur dur"),
         status = listOf(
             "durum", "ne yapiyor", "nerede", "nasil gidiyor", "hazir mi",
             "ne alemde", "bilgi ver", "anlat",
@@ -196,6 +207,16 @@ object VoiceCommandParser {
 
     private val EN = Vocab(
         language = AppLanguage.DEFAULT,
+        negations = listOf(
+            "dont clean", "do not clean", "never clean",
+            "dont vacuum", "do not vacuum", "never vacuum",
+            "dont start", "do not start", "never start",
+            "dont stop", "do not stop", "never stop", "dont halt", "never halt",
+            "dont dock", "do not dock", "never dock",
+            "dont remap", "do not remap", "never remap",
+            "dont pause", "do not pause", "never pause",
+            "never mind",
+        ),
         exclusionWords = setOf("except", "excluding"),
         exclusionPhrases = listOf("except for", "other than", "apart from", "but not"),
         allRoomWords = setOf(
@@ -216,27 +237,28 @@ object VoiceCommandParser {
             "remap", "delete the map", "erase the map", "reset the map",
             "rebuild the map", "new map", "map again", "scan again",
             "build a map", "create a map", "start mapping", "quick mapping",
+            "redo the map", "recreate the map", "delete map", "erase map", "new mapping",
         ),
         dock = listOf(
             "go to the dock", "return to the dock", "back to the dock",
             "go to dock", "return to dock", "to the dock", "dock",
             "to the base", "back to base", "base station",
             "charging station", "go to the charger", "return to charger",
-            "go charge",
+            "go charge", "go home", "return home", "head home",
         ),
         battery = listOf("battery", "charge level", "battery level", "how much charge"),
         cleanAll = listOf(
             "clean the whole house", "clean the entire house", "clean whole house",
             "clean everything", "clean all rooms", "clean all the rooms",
             "clean the house", "clean everywhere", "whole house", "entire house",
-            "all rooms", "every room",
+            "all rooms", "every room", "full clean", "full house",
         ),
-        stop = listOf("stop", "cancel", "abort", "stop cleaning", "end cleaning"),
-        pause = listOf("pause", "take a break"),
-        resume = listOf("resume", "continue", "carry on", "keep going"),
+        stop = listOf("stop", "cancel", "abort", "stop cleaning", "end cleaning", "halt"),
+        pause = listOf("pause", "take a break", "hold on"),
+        resume = listOf("resume", "continue", "carry on", "keep going", "keep cleaning", "start again"),
         status = listOf(
             "status", "what is it doing", "what are you doing", "where is it",
-            "how is it going", "is it ready", "tell me",
+            "how is it going", "is it ready", "tell me", "where are you", "are you done", "is it cleaning",
         ),
         cleaningVerbs = listOf("clean", "vacuum", "sweep", "mop"),
     )
