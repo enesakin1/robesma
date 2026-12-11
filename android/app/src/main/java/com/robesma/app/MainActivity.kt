@@ -756,14 +756,15 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.speak_hint))
-            // The defaults are short on some phones and cut the command off
-            // after the first word. These values are a request; a recogniser
-            // may ignore them, but they do not break the standard flow.
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_200L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2_200L)
+            // Short end-of-speech waits: commands (and yes/no answers) should
+            // be confirmed immediately after speaking, not after a long
+            // silence. These values are a request; a recogniser may ignore
+            // them, but they do not break the standard flow.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 800L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
             putExtra(
                 RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                2_200L,
+                1_200L,
             )
         }
 
@@ -1102,7 +1103,8 @@ class MainActivity : AppCompatActivity() {
                 partialTranscript.length >= 2 -> partialTranscript
                 else -> finalTranscript
             }
-            Log.d(VOICE_TAG, "onResults: '$transcript'")
+            // Transcript text stays out of the logs (privacy + noise).
+            Log.d(VOICE_TAG, "onResults (len=${transcript.length})")
             finishListening()
             if (transcript.length < 2) {
                 binding.heardText.setText(R.string.speak_hint)
@@ -1125,7 +1127,6 @@ class MainActivity : AppCompatActivity() {
             lastPartialTranscript = partial
             partialHeardAt = SystemClock.uptimeMillis()
             binding.heardText.text = getString(R.string.heard_format, partial)
-            Log.d(VOICE_TAG, "onPartialResults: '$partial'")
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
