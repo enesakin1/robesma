@@ -101,4 +101,15 @@ class RoomMatcherTest {
         )
     }
 
+
+    @Test
+    fun `english apostrophe in room name still matches`() {
+        val kidsRooms = listOf(Room(33, "Kids room", custom = false))
+        assertEquals(
+            listOf(33),
+            RoomMatcher.match("clean the kids room", kidsRooms, language = "en")
+                .rooms.map { it.segmentId },
+        )
+    }
+
 }

@@ -19,4 +19,12 @@ class VoiceLevelTest {
     fun `rms midpoint becomes half`() {
         assertEquals(0.5f, VoiceLevel.normalize(4f), 0.001f)
     }
+
+    @Test
+    fun `nan and infinite rms is clamped`() {
+        assertEquals(0f, VoiceLevel.normalize(Float.NaN), 0.001f)
+        assertEquals(1f, VoiceLevel.normalize(Float.POSITIVE_INFINITY), 0.001f)
+        assertEquals(0f, VoiceLevel.normalize(Float.NEGATIVE_INFINITY), 0.001f)
+    }
+
 }

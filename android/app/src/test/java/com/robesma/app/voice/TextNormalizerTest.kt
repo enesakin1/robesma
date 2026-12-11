@@ -43,4 +43,16 @@ class TextNormalizerTest {
         )
     }
 
+
+    @Test
+    fun `turkish dotted and dotless I fold correctly`() {
+        assertEquals("igdir istanbul", TextNormalizer.normalize("IĞDIR İSTANBUL"))
+        assertEquals("kirmizi", TextNormalizer.normalize("KIRMIZI"))
+    }
+
+    @Test
+    fun `english apostrophes fold to remove the quote`() {
+        assertEquals("dont stop", TextNormalizer.normalize("Don't stop!", language = "en"))
+    }
+
 }

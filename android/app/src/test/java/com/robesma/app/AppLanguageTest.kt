@@ -30,4 +30,12 @@ class AppLanguageTest {
         assertTrue(AppLanguage.isTurkish("tr-TR"))
         assertFalse(AppLanguage.isTurkish("en-US"))
     }
+
+    @Test
+    fun `normalize handles case and underscores`() {
+        assertEquals("tr", AppLanguage.normalize("TR"))
+        assertEquals("en", AppLanguage.normalize("en_US"))
+        assertEquals("en-US", AppLanguage.speechTag("system"))
+    }
+
 }

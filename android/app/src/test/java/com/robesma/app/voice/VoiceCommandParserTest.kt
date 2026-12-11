@@ -360,4 +360,29 @@ class VoiceCommandParserTest {
         assertEquals(VoiceCommand.Unknown, parseEn("Make me a coffee."))
     }
 
+
+    @Test
+    fun `english charger is dock not battery`() {
+        assertEquals(VoiceCommand.Dock, parseEn("Go to the charger."))
+        assertEquals(VoiceCommand.Dock, parseEn("Return to the dock."))
+        assertEquals(VoiceCommand.SpeakBattery, parseEn("What is the charge level?"))
+    }
+
+    @Test
+    fun `english exclusion with other than`() {
+        val cmd = parseEn("Clean everything other than the bathroom.")
+        assertEquals(listOf(20), (cmd as VoiceCommand.CleanAllExcept).excluded.map { it.segmentId })
+        assertEquals(listOf(17, 18, 19), cmd.rooms.map { it.segmentId })
+    }
+
+    @Test
+    fun `english ambiguous duplicate room names ask the user`() {
+        val dupRooms = listOf(
+            Room(31, "Living room", custom = false),
+            Room(32, "Living room", custom = false),
+        )
+        val cmd = VoiceCommandParser.parse("Clean the living room.", dupRooms, language = "en")
+        assertTrue(cmd is VoiceCommand.AmbiguousRooms)
+    }
+
 }

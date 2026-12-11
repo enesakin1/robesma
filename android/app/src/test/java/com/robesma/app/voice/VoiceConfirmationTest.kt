@@ -54,4 +54,12 @@ class VoiceConfirmationTest {
         assertNull(VoiceConfirmation.parse("clean the kitchen", language = "en"))
     }
 
+
+    @Test
+    fun `english negative phrases cancel`() {
+        assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("don't do it", language = "en"))
+        assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("don't", language = "en"))
+        assertEquals(VoiceConfirmation.Answer.CONFIRM, VoiceConfirmation.parse("sure", language = "en"))
+    }
+
 }

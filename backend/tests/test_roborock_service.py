@@ -678,3 +678,85 @@ async def test_login_account_error_is_mapped(settings: Settings, monkeypatch: py
         await service.request_code("nobody@example.com")
     assert error.value.code == "ROBOROCK_ACCOUNT_NOT_FOUND"
     await service.close()
+
+
+# ------------------------------------------------------------ hardening tests
+
+@pytest.mark.parametrize(
+    ("in_cleaning", "command"),
+    [
+        (1, RoborockCommand.APP_START),
+        (2, RoborockCommand.RESUME_ZONED_CLEAN),
+        (3, RoborockCommand.RESUME_SEGMENT_CLEAN),
+        (0, RoborockCommand.APP_START),
+        (None, RoborockCommand.APP_START),
+    ],
+)
+def test_resume_command_selection(in_cleaning, command) -> None:
+    assert RoborockService._resume_command(in_cleaning) is command
+
+
+@pytest.mark.asyncio
+async def test_named_device_is_selected(settings: Settings) -> None:
+    import dataclasses
+
+    configured = dataclasses.replace(settings, device_name="Kitchen Bot")
+    service = make_service(configured)
+    service._session = StoredSession(username="a@b.com", user_data={}, base_url=None)
+    wanted = FakeDevice("Kitchen Bot")
+    assert await service._select_device([FakeDevice("Other"), wanted]) is wanted
+
+
+@pytest.mark.asyncio
+async def test_named_device_not_found_is_reported(settings: Settings) -> None:
+    import dataclasses
+
+    configured = dataclasses.replace(settings, device_name="Missing Bot")
+    service = make_service(configured)
+    service._session = StoredSession(username="a@b.com", user_data={}, base_url=None)
+    with pytest.raises(AppError) as error:
+        await service._select_device([FakeDevice("Kitchen Bot")])
+    assert error.value.code == "DEVICE_NOT_FOUND"
+    assert "Missing Bot" in error.value.message
+
+
+@pytest.mark.asyncio
+async def test_remap_is_rejected_while_paused(settings: Settings) -> None:
+    service = make_service(settings)
+    service._send = AsyncMock()
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(object(), status(10), "remap", [])
+    assert error.value.code == "INVALID_STATE"
+    service._send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_remap_is_rejected_while_already_mapping(settings: Settings) -> None:
+    service = make_service(settings)
+    service._send = AsyncMock()
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(object(), status(29), "remap", [])
+    assert error.value.code == "DEVICE_BUSY"
+    service._send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_remap_is_rejected_in_error_state(settings: Settings) -> None:
+    service = make_service(settings)
+    service._send = AsyncMock()
+    with pytest.raises(AppError) as error:
+        await service._execute_locked(object(), status(3, error=12), "remap", [])
+    assert error.value.code == "INVALID_STATE"
+    service._send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_verify_without_any_status_read_is_unverified(settings: Settings) -> None:
+    service = make_service(settings)
+    service._read_status = AsyncMock(
+        side_effect=AppError("BACKEND_ERROR", "down", 502),
+    )
+    with pytest.raises(AppError) as error:
+        await service._verify(object(), "clean_rooms")
+    assert error.value.code == "COMMAND_UNVERIFIED"
+    assert error.value.status_code == 502
