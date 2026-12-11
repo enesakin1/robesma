@@ -3,6 +3,7 @@ package com.robesma.app
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -95,6 +96,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -119,6 +124,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The language may have been changed on the Setup screen while this
+        // activity was paused; recreate so every string/voice matches.
+        @Suppress("DEPRECATION")
+        val resourcesLanguage = AppLanguage.normalize(
+            resources.configuration.locale?.toLanguageTag(),
+        )
+        if (AppLanguage.current(this) != resourcesLanguage) {
+            recreate()
+            return
+        }
         if (store.isPaired()) {
             refreshAll()
         }

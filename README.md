@@ -89,7 +89,10 @@ guessing**. Resume after a low-battery recharge continues the *same* job
 
 The app follows your phone language: English UI/voice by default,
 Turkish when the system language is Turkish (backend messages likewise
-follow `Accept-Language`). Voice needs Google speech recognition with
+follow `Accept-Language`). You can also force English or Turkish in
+Settings → **Language** (top of the Setup screen, reached from the gear
+icon at the top right of the home screen). Voice needs Google speech
+recognition with
 `en-US` / `tr-TR` downloaded on the phone; every action is also a button.
 
 ## Security, in short

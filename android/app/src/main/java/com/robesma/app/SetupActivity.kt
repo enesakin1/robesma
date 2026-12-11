@@ -1,5 +1,6 @@
 package com.robesma.app
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -28,6 +29,10 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var api: ApiClient
     private var busy = false
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySetupBinding.inflate(layoutInflater)
@@ -35,6 +40,8 @@ class SetupActivity : AppCompatActivity() {
 
         store = SecureStore(this)
         api = ApiClient(store) { AppLanguage.current(this) }
+
+        initLanguagePicker()
 
         binding.serverUrlInput.setText(store.baseUrl.orEmpty())
         binding.emailInput.setText(store.lastEmail.orEmpty())
@@ -50,6 +57,30 @@ class SetupActivity : AppCompatActivity() {
         binding.verifyButton.setOnClickListener { verifyCode() }
         binding.testRobotButton.setOnClickListener { testRobot() }
         binding.startButton.setOnClickListener { startApp() }
+    }
+
+    // ------------------------------------------------------------------ language
+
+    private fun initLanguagePicker() {
+        val stored = AppLanguage.storedChoice(this)
+        binding.languageGroup.check(
+            when (stored) {
+                AppLanguage.ENGLISH -> R.id.languageEn
+                AppLanguage.TURKISH -> R.id.languageTr
+                else -> R.id.languageSystem
+            },
+        )
+        binding.languageGroup.setOnCheckedChangeListener { _, checkedId ->
+            val choice = when (checkedId) {
+                R.id.languageEn -> AppLanguage.ENGLISH
+                R.id.languageTr -> AppLanguage.TURKISH
+                else -> AppLanguage.CHOICE_SYSTEM
+            }
+            if (choice != AppLanguage.storedChoice(this)) {
+                AppLanguage.saveChoice(this, choice)
+                recreate()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ pairing

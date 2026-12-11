@@ -108,6 +108,10 @@
     <string name="speak_battery_unknown">Could not read the battery level.</string>
 
     <!-- Setup screen -->
+    <string name="setup_language_title">Language</string>
+    <string name="setup_language_system">System default</string>
+    <string name="setup_language_en">English</string>
+    <string name="setup_language_tr">Türkçe</string>
     <string name="setup_title">Setup</string>
     <string name="setup_intro">Robesma needs a one-time setup.</string>
     <string name="setup_step_pair">Step 1: Connect the phone to the server</string>

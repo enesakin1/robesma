@@ -108,6 +108,10 @@
     <string name="speak_battery_unknown">Pil bilgisi alınamadı.</string>
 
     <!-- Setup screen -->
+    <string name="setup_language_title">Dil</string>
+    <string name="setup_language_system">Sistem varsayılanı</string>
+    <string name="setup_language_en">English</string>
+    <string name="setup_language_tr">Türkçe</string>
     <string name="setup_title">Kurulum</string>
     <string name="setup_intro">Robesma’yı kullanmak için bir kez kurulum yapılır.</string>
     <string name="setup_step_pair">1. Adım: Telefonu sunucuya bağlayın</string>
