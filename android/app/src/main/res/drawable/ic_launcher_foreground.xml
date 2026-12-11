@@ -4,16 +4,53 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Voice waves emanating to the right of the robot -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M70.1,35.9 A27,27 0 0 1 70.1,72.1"
+        android:strokeWidth="4.5"
+        android:strokeColor="#8FE0F5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M74.5,31.9 A33,33 0 0 1 74.5,76.1"
+        android:strokeWidth="4.5"
+        android:strokeColor="#8FE0F5"
+        android:strokeLineCap="round" />
+
+    <!-- Side brushes peeking out at the bottom -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37,66 L31,72"
+        android:strokeWidth="3.5"
+        android:strokeColor="#DFF5FB"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M63,66 L69,72"
+        android:strokeWidth="3.5"
+        android:strokeColor="#DFF5FB"
+        android:strokeLineCap="round" />
+
+    <!-- Robot body seen from above -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,30m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+        android:pathData="M28,54 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0" />
+
+    <!-- LiDAR turret with its sensor eye -->
     <path
-        android:fillColor="#0F3D5C"
-        android:pathData="M54,30m-13,0a13,13 0,1 1,26 0a13,13 0,1 1,-26 0" />
+        android:fillColor="#0F4C63"
+        android:pathData="M41.5,41 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,52h48a4,4 0,0 1,4 4v20a4,4 0,0 1,-4 4h-48a4,4 0,0 1,-4 -4v-20a4,4 0,0 1,4 -4z" />
+        android:fillColor="#7FD8F2"
+        android:pathData="M47,41 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+
+    <!-- Power dot and front sensor window -->
     <path
-        android:fillColor="#0F3D5C"
-        android:pathData="M38,62h32v8h-32z" />
+        android:fillColor="#0F4C63"
+        android:pathData="M47.4,53.5 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+    <path
+        android:fillColor="#0F4C63"
+        android:pathData="M39,60 h22 v4.5 h-22 z" />
 </vector>
