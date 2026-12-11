@@ -170,6 +170,4 @@
     <string name="cd_mic_cancel">Dinlemeyi durdurmak için basın</string>
     <string name="cd_room_button">%1$s odasını temizle</string>
 
-    <!-- Third-party credits -->
-    <string name="credits">Ses dalgası: kodla çizilir \u00b7 üçüncü taraf kaynağı yok</string>
 </resources>

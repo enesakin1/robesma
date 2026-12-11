@@ -169,6 +169,4 @@
     <string name="cd_mic_cancel">Tap to stop listening</string>
     <string name="cd_room_button">Clean %1$s</string>
 
-    <!-- Third-party credits -->
-    <string name="credits">Voice wave: drawn in code \u00b7 no third-party assets</string>
 </resources>
