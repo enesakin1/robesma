@@ -57,27 +57,11 @@
                 android:orientation="vertical"
                 android:padding="18dp">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/setup_lock_pin_hint"
-                    app:startIconDrawable="@drawable/ic_key">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/pinInput"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="numberPassword"
-                        android:maxLength="8"
-                        android:maxLines="1" />
-                </com.google.android.material.textfield.TextInputLayout>
-
                 <TextView
                     android:id="@+id/lockErrorText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/lock_wrong_pin"
+                    android:text="@string/lock_failed"
                     android:textColor="?attr/colorError"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -89,17 +73,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="@string/lock_unlock"
+                    android:text="@string/lock_use_device"
                     app:icon="@drawable/ic_key" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/fingerprintButton"
-                    style="@style/Widget.Robesma.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/lock_use_fingerprint"
-                    android:visibility="gone" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

@@ -2,9 +2,6 @@ package com.robesma.app
 
 import android.content.Context
 import android.content.Intent
-import android.text.InputType
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,7 +14,6 @@ import com.robesma.app.net.ApiClient
 import com.robesma.app.net.ApiException
 import com.robesma.app.net.SecureStore
 import kotlinx.coroutines.launch
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * One-time setup wizard: pair this phone with the backend, log in to the
@@ -93,61 +89,28 @@ class SetupActivity : AppCompatActivity() {
     private fun initAppLock() {
         val enabled = AppLock.isEnabled(this)
         binding.lockSwitch.isChecked = enabled
-        binding.changePinButton.visibility = if (enabled) View.VISIBLE else View.GONE
-        binding.lockSwitch.setOnCheckedChangeListener { _, isChecked ->
+        var reverting = false
+        binding.lockSwitch.setOnCheckedChangeListener { switch, isChecked ->
+            if (reverting) return@setOnCheckedChangeListener
             if (isChecked) {
-                showSetPinDialog(
-                    onSaved = {
-                        AppLock.setEnabled(this, true)
-                        binding.changePinButton.visibility = View.VISIBLE
-                        showMessage(getString(R.string.setup_lock_pin_set), MessageKind.SUCCESS)
-                    },
-                    onCancel = { binding.lockSwitch.isChecked = false },
-                )
+                if (!AppLock.isDeviceSecure(this)) {
+                    // No phone screen lock to piggyback on: revert the
+                    // switch and say why instead of enabling a lock that
+                    // could never be opened.
+                    reverting = true
+                    switch.isChecked = false
+                    reverting = false
+                    showMessage(getString(R.string.setup_lock_need_device), MessageKind.ERROR)
+                } else {
+                    AppLock.setEnabled(this, true)
+                    showMessage(getString(R.string.setup_lock_on), MessageKind.SUCCESS)
+                }
             } else {
                 AppLock.clear(this)
-                binding.changePinButton.visibility = View.GONE
+                showMessage(getString(R.string.setup_lock_off), MessageKind.SUCCESS)
             }
         }
-        binding.changePinButton.setOnClickListener {
-            showSetPinDialog(
-                onSaved = {
-                    showMessage(getString(R.string.setup_lock_pin_set), MessageKind.SUCCESS)
-                },
-                onCancel = null,
-            )
-        }
     }
-
-    private fun showSetPinDialog(onSaved: () -> Unit, onCancel: (() -> Unit)?) {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            hint = getString(R.string.setup_lock_pin_hint)
-            setSingleLine(true)
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        val container = FrameLayout(this).apply { addView(input) }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.setup_lock_title)
-            .setView(container)
-            .setNegativeButton(R.string.lock_cancel) { _, _ -> onCancel?.invoke() }
-            .setPositiveButton(R.string.setup_lock_set_pin, null)
-            .create()
-        dialog.show()
-        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-            ?.setOnClickListener {
-                val pin = input.text?.toString().orEmpty()
-                if (pin.length < 4) {
-                    input.error = getString(R.string.setup_lock_pin_too_short)
-                } else {
-                    AppLock.setPin(this, pin)
-                    dialog.dismiss()
-                    onSaved()
-                }
-            }
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     // ------------------------------------------------------------------ pairing
 

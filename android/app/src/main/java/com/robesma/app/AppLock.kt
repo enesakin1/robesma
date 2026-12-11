@@ -1,24 +1,29 @@
 package com.robesma.app
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
+import android.content.DialogInterface
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.concurrent.Executor
 
 /**
- * Optional child lock: a local PIN (hashed with a per-install salt, stored
- * only on this phone) asked for when the app is opened, so children cannot
- * start the robot or change settings by accident. Fingerprint unlock is
- * offered as a shortcut for grown-ups on supported devices once a PIN exists.
+ * Optional child lock: the phone's own screen lock (PIN/pattern/password or
+ * biometric, whatever the user already set up) asked for when the app is
+ * opened, so children cannot start the robot or change settings by
+ * accident. There is no separate app PIN to remember — the same model as
+ * the React Native Robesma Local app.
  *
- * The lock is OFF by default and is managed from the Setup/Settings screen.
- * [unlockedInSession] is process memory only: the lock re-arms whenever the
- * app process dies, but not on activity recreation (e.g. language change).
+ * The lock is OFF by default and can only be turned on when the device
+ * actually has a screen lock ([isDeviceSecure]). [unlockedInSession] is
+ * process memory only: the lock re-arms whenever the app process dies, but
+ * not on activity recreation (e.g. language change).
+ *
+ * Legacy keys from the old app-PIN lock are removed on [clear]; installs
+ * that had the PIN lock enabled keep the lock on, now unlocking with the
+ * device credential instead.
  */
 object AppLock {
 
@@ -27,22 +32,13 @@ object AppLock {
 
     private const val PREFS_NAME = "robesma_prefs"
     private const val KEY_ENABLED = "lock_enabled"
+
+    // Legacy app-PIN keys, cleared legacy only; never read anymore.
     private const val KEY_PIN_HASH = "lock_pin_hash"
     private const val KEY_PIN_SALT = "lock_pin_salt"
 
     fun isEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_ENABLED, false) && hasPin(context)
-
-    fun hasPin(context: Context): Boolean =
-        !prefs(context).getString(KEY_PIN_HASH, null).isNullOrBlank()
-
-    fun setPin(context: Context, pin: String) {
-        val salt = newSaltHex()
-        prefs(context).edit()
-            .putString(KEY_PIN_SALT, salt)
-            .putString(KEY_PIN_HASH, hashPin(salt, pin))
-            .apply()
-    }
+        prefs(context).getBoolean(KEY_ENABLED, false)
 
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
@@ -58,42 +54,43 @@ object AppLock {
         unlockedInSession = false
     }
 
-    fun verify(context: Context, pin: String): Boolean {
-        val stored = prefs(context)
-        val salt = stored.getString(KEY_PIN_SALT, null) ?: return false
-        val expected = stored.getString(KEY_PIN_HASH, null) ?: return false
-        return verifyPin(pin, salt, expected)
+    /** Whether the phone has a screen lock (PIN/pattern/password/biometric). */
+    fun isDeviceSecure(context: Context): Boolean {
+        val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return false
+        return keyguard.isDeviceSecure
     }
 
-    fun isBiometricAvailable(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
-        val manager = context.getSystemService(BiometricManager::class.java) ?: return false
-        return if (Build.VERSION.SDK_INT >= 30) {
-            manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-                BiometricManager.BIOMETRIC_SUCCESS
-        } else {
-            @Suppress("DEPRECATION")
-            manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
-        }
-    }
-
-    /** Shows the framework biometric prompt. Returns false when unavailable. */
+    /**
+     * Shows the system credential prompt: the device's existing screen lock
+     * or biometric, whichever the user set up. Returns false when the
+     * prompt cannot be shown (pre-Android-9 device).
+     */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
-    fun promptBiometric(
+    fun promptDeviceUnlock(
         activity: Activity,
         onSuccess: () -> Unit,
         onError: () -> Unit,
     ): Boolean {
-        if (Build.VERSION.SDK_INT < 28 || !isBiometricAvailable(activity)) return false
+        if (Build.VERSION.SDK_INT < 28) return false
         val executor = activity.mainExecutor
-        val prompt = BiometricPrompt.Builder(activity)
-            .setTitle(activity.getString(R.string.lock_biometric_title))
-            .setNegativeButton(
-                activity.getString(R.string.lock_cancel),
-                executor,
-                android.content.DialogInterface.OnClickListener { _, _ -> onError() },
+        val builder = BiometricPrompt.Builder(activity)
+            .setTitle(activity.getString(R.string.lock_title))
+            .setSubtitle(activity.getString(R.string.lock_subtitle))
+        if (Build.VERSION.SDK_INT >= 30) {
+            builder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
             )
-            .build()
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setDeviceCredentialAllowed(true)
+                .setNegativeButton(
+                    activity.getString(R.string.lock_cancel),
+                    executor,
+                    DialogInterface.OnClickListener { _, _ -> onError() },
+                )
+        }
+        val prompt = builder.build()
         prompt.authenticate(
             CancellationSignal(),
             executor,
@@ -108,26 +105,6 @@ object AppLock {
             },
         )
         return true
-    }
-
-    // ------------------------------------------------------------ pure helpers
-
-    fun hashPin(saltHex: String, pin: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$saltHex:$pin".toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
-    fun verifyPin(pin: String, saltHex: String, expectedHashHex: String): Boolean =
-        MessageDigest.isEqual(
-            hashPin(saltHex, pin).toByteArray(Charsets.UTF_8),
-            expectedHashHex.toByteArray(Charsets.UTF_8),
-        )
-
-    fun newSaltHex(): String {
-        val bytes = ByteArray(16)
-        SecureRandom().nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun prefs(context: Context) =

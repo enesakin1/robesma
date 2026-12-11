@@ -2,21 +2,23 @@ package com.robesma.app
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.text.InputType
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AppCompatActivity
 import com.robesma.app.databinding.ActivityLockBinding
 
 /**
- * Optional PIN/fingerprint gate shown on cold start when the user enabled
- * the app lock in Settings. Finishing it (back) simply exits the app; the
- * lock is re-armed on the next cold start.
+ * Optional child-lock gate shown on cold start when the user enabled the
+ * app lock in Settings. The system credential prompt (the phone's own
+ * screen lock or biometric) opens right away; the button stays as a retry
+ * after a cancellation. Finishing it (back) simply exits the app; the lock
+ * is re-armed on the next cold start.
  */
 class LockActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLockBinding
+    private var prompting = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -31,41 +33,34 @@ class LockActivity : AppCompatActivity() {
         binding = ActivityLockBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.pinInput.inputType = InputType.TYPE_CLASS_NUMBER or
-            InputType.TYPE_TEXT_VARIATION_PASSWORD
-        binding.pinInput.setSingleLine(true)
-        binding.pinInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                tryUnlock()
-                true
-            } else {
-                false
-            }
-        }
-        binding.unlockButton.setOnClickListener { tryUnlock() }
+        binding.unlockButton.setOnClickListener { promptNow() }
 
-        if (AppLock.isBiometricAvailable(this)) {
-            binding.fingerprintButton.visibility = View.VISIBLE
-            binding.fingerprintButton.setOnClickListener {
-                if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    AppLock.promptBiometric(
-                        activity = this,
-                        onSuccess = { unlock() },
-                        onError = { showError(getString(R.string.lock_biometric_failed)) },
-                    )
-                }
-            }
-        }
-        binding.pinInput.requestFocus()
+        // Open the device prompt right away, like a button press would.
+        promptNow()
     }
 
-    private fun tryUnlock() {
-        val pin = binding.pinInput.text?.toString().orEmpty()
-        if (AppLock.verify(this, pin)) {
-            unlock()
-        } else {
-            showError(getString(R.string.lock_wrong_pin))
-            binding.pinInput.text?.clear()
+    private fun promptNow() {
+        if (prompting) return
+        if (Build.VERSION.SDK_INT < 28) {
+            showError(getString(R.string.lock_failed))
+            return
+        }
+        prompting = true
+        binding.lockErrorText.visibility = View.GONE
+        val shown = AppLock.promptDeviceUnlock(
+            activity = this,
+            onSuccess = {
+                prompting = false
+                unlock()
+            },
+            onError = {
+                prompting = false
+                showError(getString(R.string.lock_failed))
+            },
+        )
+        if (!shown) {
+            prompting = false
+            showError(getString(R.string.lock_failed))
         }
     }
 

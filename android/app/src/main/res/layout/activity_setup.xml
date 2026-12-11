@@ -120,15 +120,6 @@
                     android:layout_marginTop="8dp"
                     android:text="@string/setup_lock_enable" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/changePinButton"
-                    style="@style/Widget.Robesma.Button.Tonal"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/setup_lock_change_pin"
-                    android:visibility="gone" />
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
