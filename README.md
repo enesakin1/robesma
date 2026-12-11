@@ -15,6 +15,42 @@ cloud VM and the Android app talks to it over HTTPS.
 
 ---
 
+## Which Robesma should I use?
+
+Two apps, same job — voice/button control for V1 Roborock vacuums:
+
+|  | **Robesma** (this repo) | **[Robesma Local](https://github.com/enesakin1/robesma-local)** |
+|---|---|---|
+| Server to run | Yes — small backend on a free VM | None |
+| Command path | app → your backend → Roborock cloud | app → Roborock cloud directly |
+| Login session stored | Encrypted on your server | On the phone only |
+| Stack | Kotlin Android + FastAPI backend | React Native (TypeScript), no backend |
+| Pick this if | you want a thin phone app and a server you control | you don't want to host or maintain a server |
+
+## Requirements
+
+- **Phone:** Android 6.0 (API 23) or newer. For voice, the Google app with
+  English (`en-US`) and/or Turkish (`tr-TR`) speech language packs installed —
+  every voice command also exists as a button.
+- **Robot:** a Roborock vacuum on the V1 protocol (`pv = "1.0"`, list below)
+  with internet access, plus a Roborock account (sign-in uses an emailed
+  code — no password is stored).
+- **Server:** one small always-on Linux VM with Docker (Oracle Cloud Always
+  Free works; 1 GB RAM is enough), a domain pointing at it, and HTTPS — the
+  `deploy/` kit sets this up with Caddy + DuckDNS.
+- **Build from source:** JDK 17 + Android SDK 34 (app), Python 3.12
+  (`backend/`, see Quick start).
+
+## Install
+
+Download the APK from [Releases](https://github.com/enesakin1/robesma/releases)
+and install it on the phone (sideload: allow installs from your browser/files
+app). Then follow `deploy/INSTALL.md` to bring up the backend, open the app
+and pair it. Note: the first properly-signed release cannot be installed over
+old debug-signed builds — uninstall those first.
+
+---
+
 ## 🤖 For AI agents: install this for me (copy-paste prompt)
 
 Paste this to your coding agent and give it SSH access to a small Ubuntu VM
@@ -64,6 +100,22 @@ cd android
 .\gradlew.bat testDebugUnitTest assembleDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+Release builds sign with your own key when `android/keystore.properties`
+(and the keystore it points to) exists — both git-ignored, never commit
+them:
+
+```bash
+keytool -genkeypair -keystore android/app/robesma-release.keystore \
+  -alias robesma -keyalg RSA -keysize 2048 -validity 10000
+# android/keystore.properties:
+# storePassword=...  keyPassword=...  keyAlias=robesma
+# storeFile=robesma-release.keystore
+cd android && ./gradlew assembleRelease
+```
+
+Keep the keystore and passwords backed up — without them you cannot ship
+updates for an installed copy.
 
 **Tests:** `backend: .\.venv\Scripts\python.exe -m pytest` ·
 `android: .\gradlew.bat testDebugUnitTest`
@@ -132,10 +184,10 @@ mapping or delete the unused map in the Roborock app in that case.
   Android Keystore on the phone). No shared secret in the APK.
 - HTTPS everywhere (Caddy + Let's Encrypt on the server), rate-limited
   pairing/login, one worker, per-device command lock.
-- Optional **child lock**: require a PIN (with fingerprint unlock on
-  supported phones) when opening the app so little hands cannot start the
-  robot by accident. Off by default; enable it on the Setup/Settings
-  screen. The PIN is hashed and stored only on the phone.
+- Optional **child lock**: when opening the app, require the phone's own
+  screen lock (PIN, pattern or biometric) so little hands cannot start the
+  robot by accident. Off by default; enable it on the Setup/Settings screen.
+  There is no separate app PIN — whatever unlocks the phone unlocks Robesma.
 - `.env`, the database, SSH keys and logs are git-ignored and must never
   be committed.
 
