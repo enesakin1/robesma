@@ -77,10 +77,19 @@ class FakeRobotService:
         self.calls.append(("status", None))
         return self.status_payload
 
-    async def rooms(self) -> dict[str, Any]:
+    async def rooms(self, map_flag: int | None = None) -> dict[str, Any]:
         self._raise()
-        self.calls.append(("rooms", None))
-        return {"ok": True, "rooms": self.room_list, "map_present": True}
+        self.calls.append(("rooms", map_flag))
+        chosen = 0 if map_flag is None else map_flag
+        return {
+            "ok": True,
+            "rooms": self.room_list,
+            "map_present": True,
+            "map_flag": chosen,
+            "maps": [
+                {"map_flag": 0, "room_count": len(self.room_list), "current": chosen == 0},
+            ],
+        }
 
     async def rename_room(self, segment_id: int, name: str) -> dict[str, Any]:
         self._raise()

@@ -534,17 +534,18 @@ class RoborockService:
         self,
         device: RoborockDevice,
         status: dict[str, Any],
+        map_flag: int | None = None,
         *,
         retry_delay: float = 0.5,
     ) -> dict[str, Any]:
         try:
-            return await self._read_rooms(device, status)
+            return await self._read_rooms(device, status, map_flag)
         except AppError as exc:
             if exc.code not in _TRANSIENT_READ_CODES and exc.code != "ROOMS_UNAVAILABLE":
                 raise
             _LOGGER.info("Transient robot room failure (%s); retrying once", exc.code)
             await asyncio.sleep(retry_delay)
-            return await self._read_rooms(device, status)
+            return await self._read_rooms(device, status, map_flag)
 
     async def status(self) -> dict[str, Any]:
         device = await self._ensure_device()
@@ -553,24 +554,90 @@ class RoborockService:
             raise device_offline()
         return result
 
-    async def rooms(self) -> dict[str, Any]:
+    async def rooms(self, map_flag: int | None = None) -> dict[str, Any]:
         device = await self._ensure_device()
         status = await self._read_status_with_retry(device)
         if not status["online"]:
             raise device_offline()
-        return await self._read_rooms_with_retry(device, status)
+        return await self._read_rooms_with_retry(device, status, map_flag)
 
-    async def _read_rooms(self, device: RoborockDevice, status: dict[str, Any]) -> dict[str, Any]:
+    async def _read_rooms(
+        self,
+        device: RoborockDevice,
+        status: dict[str, Any],
+        map_flag: int | None = None,
+    ) -> dict[str, Any]:
         if device.v1_properties is None:
             raise unsupported_command()
         if not status.get("map_present"):
             raise rooms_unavailable(
                 localized(en="The robot has no saved map. Create one in the Roborock app.", tr="Robotun kayıtlı haritası yok. Roborock uygulamasında bir harita oluşturun.")
             )
+
+        current_flag = status.get("map_flag")
+        mappings = await self._refresh_current_mappings(device)
+
+        known_flags, add_times = await self._list_map_flags(device)
+
+        # Fast path: a single known map (or none listed) with rooms on the
+        # current map needs no map switching at all.
+        if len(known_flags) <= 1 and map_flag is None:
+            if not mappings:
+                mappings = await self._home_current_mappings(device)
+            if not mappings:
+                raise rooms_unavailable(
+                    localized(en="No rooms are defined on the robot map.", tr="Robot haritasında tanımlı oda bulunamadı.")
+                )
+            summaries = [
+                {"map_flag": flag, "room_count": len(mappings), "current": True}
+                for flag in ([current_flag] if current_flag is not None else known_flags)
+            ]
+            return await self._rooms_result(device, mappings, current_flag, summaries)
+
+        # Multi-map (or an explicit selection, or an empty current map):
+        # collect every map's rooms, then pick deterministically.
+        collected = await self._collect_map_rooms(device, known_flags, current_flag)
+        if mappings and current_flag is not None and current_flag not in collected:
+            collected[current_flag] = mappings
+
+        summaries = [
+            {
+                "map_flag": flag,
+                "room_count": len(collected.get(flag, [])),
+                "current": flag == current_flag,
+            }
+            for flag in known_flags
+        ]
+
+        chosen = self._pick_map(collected, add_times, current_flag, map_flag)
+        if chosen is not None and collected.get(chosen):
+            return await self._rooms_result(device, collected[chosen], chosen, summaries)
+
+        if known_flags:
+            raise rooms_unavailable(
+                localized(
+                    en=(
+                        f"No rooms found on any map. The robot has {len(known_flags)} map(s) "
+                        "and the active map has no rooms yet - finish mapping or delete the "
+                        "unused map in the Roborock app, then refresh."
+                    ),
+                    tr=(
+                        f"Hiçbir haritada oda bulunamadı. Robotta {len(known_flags)} harita var "
+                        "ve aktif haritada oda yok - Roborock uygulamasında haritalandırmayı "
+                        "bitirin veya kullanılmayan haritayı silin, sonra yenileyin."
+                    ),
+                )
+            )
+        raise rooms_unavailable(
+            localized(en="No rooms are defined on the robot map.", tr="Robot haritasında tanımlı oda bulunamadı.")
+        )
+
+    async def _refresh_current_mappings(self, device: RoborockDevice) -> list[Any]:
+        """Room mappings of the currently active map (errors mapped as before)."""
         try:
             rooms_trait = device.v1_properties.rooms
             await asyncio.wait_for(rooms_trait.refresh(), timeout=self._settings.roborock_command_timeout)
-            mappings = list(rooms_trait.rooms or [])
+            return list(rooms_trait.rooms or [])
         except RoborockInvalidCredentials as exc:
             await self._clear_session()
             raise auth_expired() from exc
@@ -582,20 +649,102 @@ class RoborockService:
                 raise roborock_timeout() from exc
             raise rooms_unavailable() from exc
 
-        if not mappings:
-            # Fallback for firmware that only exposes rooms through the home
-            # discovery path. This may switch maps, so it is only a fallback.
-            try:
-                home = device.v1_properties.home
-                await asyncio.wait_for(home.refresh(), timeout=self._settings.roborock_command_timeout)
-                mappings = list(home.current_rooms)
-            except (RoborockException, asyncio.TimeoutError, TimeoutError) as exc:
-                _LOGGER.info("Home room fallback failed (%s)", type(exc).__name__)
-                raise rooms_unavailable() from exc
+    async def _home_current_mappings(self, device: RoborockDevice) -> list[Any]:
+        """Fallback: rooms exposed only through the home trait (current map)."""
+        try:
+            home = device.v1_properties.home
+            await asyncio.wait_for(home.refresh(), timeout=self._settings.roborock_command_timeout)
+            return list(home.current_rooms)
+        except (RoborockException, asyncio.TimeoutError, TimeoutError) as exc:
+            _LOGGER.info("Home room fallback failed (%s)", type(exc).__name__)
+            raise rooms_unavailable() from exc
 
-        if not mappings:
-            raise rooms_unavailable(localized(en="No rooms are defined on the robot map.", tr="Robot haritasında tanımlı oda bulunamadı."))
+    async def _list_map_flags(self, device: RoborockDevice) -> tuple[list[int], dict[int, int]]:
+        """All map flags the robot knows, plus their add times (best effort)."""
+        try:
+            maps = device.v1_properties.maps
+            await asyncio.wait_for(maps.refresh(), timeout=self._settings.roborock_command_timeout)
+            infos = list(maps.map_info or [])
+        except Exception as exc:  # noqa: BLE001 - listing is best effort
+            _LOGGER.info("Map list refresh failed (%s)", type(exc).__name__)
+            return [], {}
+        flags = [int(info.map_flag) for info in infos]
+        add_times = {
+            int(info.map_flag): int(getattr(info, "add_time", 0) or 0) for info in infos
+        }
+        return flags, add_times
 
+    async def _collect_map_rooms(
+        self,
+        device: RoborockDevice,
+        flags: list[int],
+        original_flag: int | None,
+    ) -> dict[int, list[Any]]:
+        """Read every map's rooms by switching the active map, then restore.
+
+        The original map is visited last (mirroring the library's home
+        discovery) and restored afterwards on a best-effort basis. Switching
+        only changes which map is active; the robot does not move.
+        """
+        if not flags:
+            return {}
+        maps = device.v1_properties.maps
+        rooms_trait = device.v1_properties.rooms
+        ordered = [flag for flag in flags if flag != original_flag]
+        if original_flag in flags:
+            ordered.append(original_flag)
+
+        collected: dict[int, list[Any]] = {}
+        try:
+            for flag in ordered:
+                await asyncio.wait_for(
+                    maps.set_current_map(flag), timeout=self._settings.roborock_command_timeout
+                )
+                await asyncio.wait_for(
+                    rooms_trait.refresh(), timeout=self._settings.roborock_command_timeout
+                )
+                collected[flag] = list(rooms_trait.rooms or [])
+        except (asyncio.TimeoutError, TimeoutError, RoborockTimeout) as exc:
+            _LOGGER.warning("Multi-map room collection timed out (%s)", type(exc).__name__)
+            if not collected:
+                raise roborock_timeout() from exc
+        except RoborockException as exc:
+            _LOGGER.warning("Multi-map room collection failed (%s: %.200s)", type(exc).__name__, exc)
+        finally:
+            if original_flag is not None and original_flag in flags:
+                try:
+                    await asyncio.wait_for(
+                        maps.set_current_map(original_flag),
+                        timeout=self._settings.roborock_command_timeout,
+                    )
+                except Exception as exc:  # noqa: BLE001 - restore is best effort
+                    _LOGGER.warning("Could not restore the original map (%s)", type(exc).__name__)
+        return collected
+
+    @staticmethod
+    def _pick_map(
+        collected: dict[int, list[Any]],
+        add_times: dict[int, int],
+        current_flag: int | None,
+        requested_flag: int | None,
+    ) -> int | None:
+        """Deterministic map choice: requested > current > most rooms/newest."""
+        if requested_flag is not None and requested_flag in collected:
+            return requested_flag
+        if current_flag is not None and collected.get(current_flag):
+            return current_flag
+        with_rooms = [flag for flag, rooms in collected.items() if rooms]
+        if not with_rooms:
+            return None
+        return max(with_rooms, key=lambda flag: (len(collected[flag]), add_times.get(flag, 0), flag))
+
+    async def _rooms_result(
+        self,
+        device: RoborockDevice,
+        mappings: list[Any],
+        chosen_flag: int | None,
+        summaries: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         custom_names = await self._db.get_room_names(device.duid)
         result = []
         for mapping in mappings:
@@ -612,7 +761,13 @@ class RoborockService:
                 }
             )
         result.sort(key=lambda room: room["segment_id"])
-        return {"ok": True, "rooms": result, "map_present": True}
+        return {
+            "ok": True,
+            "rooms": result,
+            "map_present": True,
+            "map_flag": chosen_flag,
+            "maps": summaries,
+        }
 
     async def rename_room(self, segment_id: int, name: str) -> dict[str, Any]:
         device = await self._ensure_device()

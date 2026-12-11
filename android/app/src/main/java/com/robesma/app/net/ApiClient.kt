@@ -111,21 +111,42 @@ class ApiClient(
         )
     }
 
-    suspend fun rooms(): List<Room> {
-        val json = authenticated(Method.GET, "/api/v1/rooms")
-        val array = json.optJSONArray("rooms") ?: return emptyList()
-        val rooms = ArrayList<Room>(array.length())
-        for (index in 0 until array.length()) {
-            val item = array.getJSONObject(index)
-            rooms.add(
-                Room(
-                    segmentId = item.getInt("segment_id"),
-                    name = item.getString("name"),
-                    custom = item.optBoolean("custom", false),
-                ),
-            )
+    suspend fun rooms(mapFlag: Int? = null): RoomsPage {
+        val path = if (mapFlag != null) "/api/v1/rooms?map_flag=$mapFlag" else "/api/v1/rooms"
+        val json = authenticated(Method.GET, path)
+        val array = json.optJSONArray("rooms")
+        val rooms = ArrayList<Room>()
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                rooms.add(
+                    Room(
+                        segmentId = item.getInt("segment_id"),
+                        name = item.getString("name"),
+                        custom = item.optBoolean("custom", false),
+                    ),
+                )
+            }
         }
-        return rooms
+        val maps = ArrayList<MapSummary>()
+        json.optJSONArray("maps")?.let { mapsArray ->
+            for (index in 0 until mapsArray.length()) {
+                val item = mapsArray.getJSONObject(index)
+                maps.add(
+                    MapSummary(
+                        mapFlag = item.optInt("map_flag"),
+                        roomCount = item.optInt("room_count"),
+                        current = item.optBoolean("current", false),
+                    ),
+                )
+            }
+        }
+        val chosen = if (json.has("map_flag") && !json.isNull("map_flag")) {
+            json.optInt("map_flag")
+        } else {
+            null
+        }
+        return RoomsPage(rooms = rooms, maps = maps, mapFlag = chosen)
     }
 
     suspend fun renameRoom(segmentId: Int, name: String) {

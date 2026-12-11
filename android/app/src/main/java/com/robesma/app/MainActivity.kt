@@ -36,6 +36,7 @@ import com.robesma.app.net.ApiClient
 import com.robesma.app.net.ApiException
 import com.robesma.app.net.CommandResult
 import com.robesma.app.net.RobotStatus
+import com.robesma.app.net.MapSummary
 import com.robesma.app.net.Room
 import com.robesma.app.net.SecureStore
 import com.robesma.app.ui.VoiceLevel
@@ -57,6 +58,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var api: ApiClient
 
     private var rooms: List<Room> = emptyList()
+    private var mapSummaries: List<MapSummary> = emptyList()
+    private var selectedMapFlag: Int? = null
+    private var ttsSpeaking = false
+    private var latestTtsId: String? = null
+    private var ttsSeq = 0
+    private var ttsWatchdog: Runnable? = null
     private var busy = false
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
@@ -98,6 +105,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AppLock.isEnabled(this) && !AppLock.unlockedInSession) {
+            startActivity(Intent(this, LockActivity::class.java))
+            finish()
+            return
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -171,6 +183,7 @@ class MainActivity : AppCompatActivity() {
         tts?.stop()
         tts?.shutdown()
         tts = null
+        ttsWatchdog?.let(mainHandler::removeCallbacks)
         super.onDestroy()
     }
 
@@ -209,9 +222,12 @@ class MainActivity : AppCompatActivity() {
                 }
                 renderStatus(status)
                 try {
-                    val loaded = api.rooms()
-                    rooms = loaded
-                    renderRooms(loaded)
+                    val page = api.rooms(selectedMapFlag)
+                    rooms = page.rooms
+                    mapSummaries = page.maps
+                    selectedMapFlag = page.mapFlag ?: selectedMapFlag
+                    renderRooms(page.rooms)
+                    renderMapSelector()
                 } catch (error: ApiException) {
                     handleError(error)
                 }
@@ -302,6 +318,60 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Map picker at the bottom of the screen; shown only for 2+ maps. */
+    private fun renderMapSelector() {
+        binding.mapsContainer.removeAllViews()
+        val multiple = mapSummaries.size > 1
+        binding.mapsTitle.visibility = if (multiple) View.VISIBLE else View.GONE
+        binding.mapsContainer.visibility = if (multiple) View.VISIBLE else View.GONE
+        if (!multiple) return
+
+        mapSummaries.forEachIndexed { index, summary ->
+            val label = buildString {
+                append(getString(R.string.map_label, index + 1))
+                append(" \u00b7 ")
+                append(getString(R.string.map_rooms_count, summary.roomCount))
+                if (summary.current) append(getString(R.string.map_active_suffix))
+            }
+            val button = com.google.android.material.button.MaterialButton(this).apply {
+                text = label
+                isAllCaps = false
+                isEnabled = !busy && !refreshing
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        if (summary.mapFlag == selectedMapFlag) {
+                            R.color.md_on_primary
+                        } else {
+                            R.color.md_on_secondary_container
+                        },
+                    ),
+                )
+                backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        if (summary.mapFlag == selectedMapFlag) {
+                            R.color.md_primary
+                        } else {
+                            R.color.md_secondary_container
+                        },
+                    ),
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { setMargins(0, dp(4), 0, dp(4)) }
+                setOnClickListener {
+                    if (summary.mapFlag != selectedMapFlag) {
+                        selectedMapFlag = summary.mapFlag
+                        refreshAll()
+                    }
+                }
+            }
+            binding.mapsContainer.addView(button)
+        }
+    }
+
     private fun setBusy(value: Boolean) {
         busy = value
         updateControlStates()
@@ -325,7 +395,7 @@ class MainActivity : AppCompatActivity() {
             binding.pickRoomButton,
             binding.settingsButton,
         ).forEach { it.isEnabled = actionsEnabled }
-        binding.micButton.isEnabled = !busy
+        binding.micButton.isEnabled = !busy && !ttsSpeaking
         for (rowIndex in 0 until binding.roomContainer.childCount) {
             val row = binding.roomContainer.getChildAt(rowIndex) as? LinearLayout ?: continue
             for (childIndex in 0 until row.childCount) {
@@ -581,7 +651,10 @@ class MainActivity : AppCompatActivity() {
                 // The old segment ids and custom room names are no longer valid
                 // once the map is deleted.
                 rooms = emptyList()
+                mapSummaries = emptyList()
+                selectedMapFlag = null
                 renderRooms(emptyList())
+                renderMapSelector()
                 binding.roomsEmptyText.setText(R.string.rooms_remap_in_progress)
             },
         ) { api.remap() }
@@ -640,7 +713,7 @@ class MainActivity : AppCompatActivity() {
                     setBusy(true)
                     try {
                         api.renameRoom(room.segmentId, name)
-                        rooms = api.rooms()
+                        rooms = api.rooms(selectedMapFlag).rooms
                         renderRooms(rooms)
                         showMessage(getString(R.string.setup_finish), MessageKind.SUCCESS)
                     } catch (error: ApiException) {
@@ -681,6 +754,7 @@ class MainActivity : AppCompatActivity() {
         // same command again. Silence TTS and give the audio route a moment
         // to settle before opening the microphone.
         tts?.stop()
+        setTtsSpeaking(false)
         speechCompletion = null
         if (pendingConfirmation == null) clearMessage()
         isListening = true
@@ -1199,16 +1273,49 @@ class MainActivity : AppCompatActivity() {
             }
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId != null && utteranceId == latestTtsId) setTtsSpeaking(true)
+            }
 
-            override fun onDone(utteranceId: String?) = finishSpeech(utteranceId)
+            override fun onDone(utteranceId: String?) {
+                onTtsFinished(utteranceId)
+                finishSpeech(utteranceId)
+            }
 
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = finishSpeech(utteranceId)
-
-            override fun onError(utteranceId: String?, errorCode: Int) =
+            override fun onError(utteranceId: String?) {
+                onTtsFinished(utteranceId)
                 finishSpeech(utteranceId)
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                onTtsFinished(utteranceId)
+                finishSpeech(utteranceId)
+            }
         })
+    }
+
+    private fun onTtsFinished(utteranceId: String?) {
+        if (utteranceId != null && utteranceId == latestTtsId) {
+            setTtsSpeaking(false)
+        }
+    }
+
+    private fun setTtsSpeaking(value: Boolean) {
+        if (ttsSpeaking == value) return
+        ttsSpeaking = value
+        ttsWatchdog?.let(mainHandler::removeCallbacks)
+        ttsWatchdog = null
+        if (::binding.isInitialized) {
+            binding.micButton.isEnabled = !busy && !ttsSpeaking
+        }
+    }
+
+    private fun scheduleTtsWatchdog(utteranceId: String) {
+        ttsWatchdog?.let(mainHandler::removeCallbacks)
+        ttsWatchdog = Runnable {
+            if (latestTtsId == utteranceId) setTtsSpeaking(false)
+        }.also { mainHandler.postDelayed(it, TTS_WATCHDOG_MS) }
     }
 
     /**
@@ -1222,9 +1329,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         speechCompletion = onDone
+        latestTtsId = SPEECH_ID_CONFIRM
+        setTtsSpeaking(true)
+        scheduleTtsWatchdog(SPEECH_ID_CONFIRM)
         val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, SPEECH_ID_CONFIRM)
         if (result != TextToSpeech.SUCCESS) {
             speechCompletion = null
+            setTtsSpeaking(false)
             onDone()
         }
     }
@@ -1240,7 +1351,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun speak(text: String) {
         if (!ttsReady || text.isBlank()) return
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "robesma")
+        // Never speak while the microphone is open: the recogniser would
+        // hear the app's own voice and could treat it as a command. The
+        // message is still shown on screen by the caller.
+        if (isListening) return
+        val utteranceId = "robesma-${++ttsSeq}"
+        latestTtsId = utteranceId
+        setTtsSpeaking(true)
+        scheduleTtsWatchdog(utteranceId)
+        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result != TextToSpeech.SUCCESS) {
+            setTtsSpeaking(false)
+        }
     }
 
     private fun handleError(error: ApiException) {
@@ -1305,6 +1427,7 @@ class MainActivity : AppCompatActivity() {
         const val STATUS_POLL_MS = 20_000L
         const val VOICE_TAG = "RobesmaVoice"
         const val TTS_SETTLE_MS = 280L
+        const val TTS_WATCHDOG_MS = 10_000L
         const val LISTEN_TIMEOUT_MS = 20_000L
         const val PARTIAL_MAX_AGE_MS = 15_000L
         const val SPEECH_ID_CONFIRM = "robesma-confirm"

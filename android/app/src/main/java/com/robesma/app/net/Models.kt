@@ -7,6 +7,20 @@ data class Room(
     val custom: Boolean,
 )
 
+/** One stored map on the robot (robots can keep several maps). */
+data class MapSummary(
+    val mapFlag: Int,
+    val roomCount: Int,
+    val current: Boolean,
+)
+
+/** Rooms of the shown map plus the full map list for the map selector. */
+data class RoomsPage(
+    val rooms: List<Room>,
+    val maps: List<MapSummary>,
+    val mapFlag: Int?,
+)
+
 /** Snapshot of robot telemetry returned by `GET /api/v1/status`. */
 data class RobotStatus(
     val stateText: String,

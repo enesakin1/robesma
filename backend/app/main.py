@@ -236,8 +236,8 @@ def create_app(
         return await robot_service.status()
 
     @protected.get("/rooms", response_model=RoomsOut)
-    async def rooms() -> dict[str, Any]:
-        return await robot_service.rooms()
+    async def rooms(map_flag: int | None = None) -> dict[str, Any]:
+        return await robot_service.rooms(map_flag)
 
     @protected.put("/rooms/{segment_id}")
     async def rename_room(segment_id: int, body: RenameRoomRequest) -> dict[str, Any]:

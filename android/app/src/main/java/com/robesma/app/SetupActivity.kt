@@ -2,6 +2,9 @@ package com.robesma.app
 
 import android.content.Context
 import android.content.Intent
+import android.text.InputType
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +17,7 @@ import com.robesma.app.net.ApiClient
 import com.robesma.app.net.ApiException
 import com.robesma.app.net.SecureStore
 import kotlinx.coroutines.launch
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * One-time setup wizard: pair this phone with the backend, log in to the
@@ -42,6 +46,7 @@ class SetupActivity : AppCompatActivity() {
         api = ApiClient(store) { AppLanguage.current(this) }
 
         initLanguagePicker()
+        initAppLock()
 
         binding.serverUrlInput.setText(store.baseUrl.orEmpty())
         binding.emailInput.setText(store.lastEmail.orEmpty())
@@ -82,6 +87,67 @@ class SetupActivity : AppCompatActivity() {
             }
         }
     }
+
+    // ---------------------------------------------------------------- app lock
+
+    private fun initAppLock() {
+        val enabled = AppLock.isEnabled(this)
+        binding.lockSwitch.isChecked = enabled
+        binding.changePinButton.visibility = if (enabled) View.VISIBLE else View.GONE
+        binding.lockSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                showSetPinDialog(
+                    onSaved = {
+                        AppLock.setEnabled(this, true)
+                        binding.changePinButton.visibility = View.VISIBLE
+                        showMessage(getString(R.string.setup_lock_pin_set), MessageKind.SUCCESS)
+                    },
+                    onCancel = { binding.lockSwitch.isChecked = false },
+                )
+            } else {
+                AppLock.clear(this)
+                binding.changePinButton.visibility = View.GONE
+            }
+        }
+        binding.changePinButton.setOnClickListener {
+            showSetPinDialog(
+                onSaved = {
+                    showMessage(getString(R.string.setup_lock_pin_set), MessageKind.SUCCESS)
+                },
+                onCancel = null,
+            )
+        }
+    }
+
+    private fun showSetPinDialog(onSaved: () -> Unit, onCancel: (() -> Unit)?) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.setup_lock_pin_hint)
+            setSingleLine(true)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        val container = FrameLayout(this).apply { addView(input) }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.setup_lock_title)
+            .setView(container)
+            .setNegativeButton(R.string.lock_cancel) { _, _ -> onCancel?.invoke() }
+            .setPositiveButton(R.string.setup_lock_set_pin, null)
+            .create()
+        dialog.show()
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+            ?.setOnClickListener {
+                val pin = input.text?.toString().orEmpty()
+                if (pin.length < 4) {
+                    input.error = getString(R.string.setup_lock_pin_too_short)
+                } else {
+                    AppLock.setPin(this, pin)
+                    dialog.dismiss()
+                    onSaved()
+                }
+            }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     // ------------------------------------------------------------------ pairing
 
@@ -182,7 +248,7 @@ class SetupActivity : AppCompatActivity() {
                 }
                 val status = api.status()
                 val roomText = try {
-                    val rooms = api.rooms()
+                    val rooms = api.rooms().rooms
                     getString(R.string.setup_rooms_found, rooms.size)
                 } catch (error: ApiException) {
                     getString(R.string.setup_rooms_failed, error.message)

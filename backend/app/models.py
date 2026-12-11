@@ -130,10 +130,18 @@ class RoomOut(BaseModel):
     custom: bool
 
 
+class MapSummaryOut(BaseModel):
+    map_flag: int
+    room_count: int
+    current: bool
+
+
 class RoomsOut(BaseModel):
     ok: bool = True
     rooms: list[RoomOut]
     map_present: bool
+    map_flag: int | None = None
+    maps: list[MapSummaryOut] = []
 
 
 class CommandOut(BaseModel):

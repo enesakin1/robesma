@@ -760,3 +760,122 @@ async def test_verify_without_any_status_read_is_unverified(settings: Settings) 
         await service._verify(object(), "clean_rooms")
     assert error.value.code == "COMMAND_UNVERIFIED"
     assert error.value.status_code == 502
+
+
+# ------------------------------------------------------------- multi-map rooms
+
+class _FakeMapsTrait:
+    def __init__(self, flags_with_times, current):
+        self._infos = [
+            SimpleNamespace(map_flag=flag, add_time=add_time)
+            for flag, add_time in flags_with_times
+        ]
+        self._current = current
+        self.switches: list[int] = []
+
+    @property
+    def map_info(self):
+        return self._infos
+
+    @property
+    def current_map(self):
+        return self._current
+
+    async def refresh(self) -> None:
+        return None
+
+    async def set_current_map(self, map_flag: int) -> None:
+        self.switches.append(map_flag)
+        self._current = map_flag
+
+
+class _FakeRoomsTrait:
+    def __init__(self, by_flag, maps: _FakeMapsTrait) -> None:
+        self._by_flag = by_flag
+        self._maps = maps
+        self.rooms = None
+
+    async def refresh(self) -> None:
+        self.rooms = self._by_flag.get(self._maps.current_map, [])
+
+
+def _multi_map_service(settings, *, current, by_flag):
+    maps = _FakeMapsTrait([(0, 100), (1, 200)], current)
+    rooms_trait = _FakeRoomsTrait(by_flag, maps)
+    device = SimpleNamespace(
+        duid="duid-multi",
+        v1_properties=SimpleNamespace(rooms=rooms_trait, maps=maps),
+    )
+    service = make_service(settings)
+    service._db.get_room_names = AsyncMock(return_value={})
+    return service, device, maps
+
+
+def _seg(segment_id, name):
+    return SimpleNamespace(segment_id=segment_id, raw_name=name)
+
+
+@pytest.mark.asyncio
+async def test_rooms_fall_back_to_populated_map_when_current_is_empty(settings) -> None:
+    by_flag = {0: [_seg(17, "Living room"), _seg(18, "Kitchen")], 1: []}
+    service, device, maps = _multi_map_service(settings, current=1, by_flag=by_flag)
+    st = status(8)
+    st["map_flag"] = 1
+
+    result = await service._read_rooms(device, st)
+
+    assert result["map_flag"] == 0
+    assert [room["segment_id"] for room in result["rooms"]] == [17, 18]
+    assert result["maps"] == [
+        {"map_flag": 0, "room_count": 2, "current": False},
+        {"map_flag": 1, "room_count": 0, "current": True},
+    ]
+    # Original map restored after collection.
+    assert maps.current_map == 1
+
+
+@pytest.mark.asyncio
+async def test_rooms_explicit_map_selection(settings) -> None:
+    by_flag = {0: [_seg(17, "Living room")], 1: [_seg(21, "Hall")]}
+    service, device, _maps = _multi_map_service(settings, current=0, by_flag=by_flag)
+    st = status(8)
+    st["map_flag"] = 0
+
+    result = await service._read_rooms(device, st, map_flag=1)
+
+    assert result["map_flag"] == 1
+    assert [room["segment_id"] for room in result["rooms"]] == [21]
+
+
+@pytest.mark.asyncio
+async def test_rooms_no_rooms_anywhere_gives_detailed_error(settings) -> None:
+    by_flag = {0: [], 1: []}
+    service, device, _maps = _multi_map_service(settings, current=1, by_flag=by_flag)
+    st = status(8)
+    st["map_flag"] = 1
+
+    with pytest.raises(AppError) as error:
+        await service._read_rooms(device, st)
+
+    assert error.value.code == "ROOMS_UNAVAILABLE"
+    assert "2 map" in error.value.message
+    assert "active map has no rooms" in error.value.message
+
+
+@pytest.mark.parametrize(
+    ("current", "requested", "expected"),
+    [
+        (0, 1, 1),      # explicit request wins
+        (0, None, 0),   # then the current map when it has rooms
+        (1, None, 1),   # current map wins whenever it has rooms
+        (None, None, 0),  # no current -> richest map (2 rooms beats 1)
+    ],
+)
+def test_pick_map_policy(current, requested, expected) -> None:
+    collected = {0: [_seg(17, "A"), _seg(18, "B")], 1: [_seg(21, "C")]}
+    picked = RoborockService._pick_map(collected, {0: 100, 1: 200}, current, requested)
+    assert picked == expected
+
+
+def test_pick_map_none_when_all_empty() -> None:
+    assert RoborockService._pick_map({0: [], 1: []}, {}, 0, None) is None

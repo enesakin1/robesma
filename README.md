@@ -116,6 +116,13 @@ washing machines) — the app shows a clear "not supported" error for those.
 If your account has several V1 vacuums, set `ROBOROCK_DEVICE_NAME` on the
 server to the exact robot name to pick one.
 
+Robots can keep **several maps**. When more than one map exists, the app
+shows a map selector at the bottom of the home screen (each map with its
+room count; the robot's active map is marked). If the active map has no
+rooms yet (for example a fresh second map), the app falls back to a map
+that does have rooms and says so in the error text if none do — finish
+mapping or delete the unused map in the Roborock app in that case.
+
 ## Security, in short
 
 - No password is ever stored. Roborock login uses a code emailed to you;
@@ -125,6 +132,10 @@ server to the exact robot name to pick one.
   Android Keystore on the phone). No shared secret in the APK.
 - HTTPS everywhere (Caddy + Let's Encrypt on the server), rate-limited
   pairing/login, one worker, per-device command lock.
+- Optional **child lock**: require a PIN (with fingerprint unlock on
+  supported phones) when opening the app so little hands cannot start the
+  robot by accident. Off by default; enable it on the Setup/Settings
+  screen. The PIN is hashed and stored only on the phone.
 - `.env`, the database, SSH keys and logs are git-ignored and must never
   be committed.
 
