@@ -879,3 +879,20 @@ def test_pick_map_policy(current, requested, expected) -> None:
 
 def test_pick_map_none_when_all_empty() -> None:
     assert RoborockService._pick_map({0: [], 1: []}, {}, 0, None) is None
+
+
+@pytest.mark.asyncio
+async def test_explicit_empty_map_returns_empty_page(settings) -> None:
+    by_flag = {0: [_seg(17, "Living room")], 1: []}
+    service, device, _maps = _multi_map_service(settings, current=1, by_flag=by_flag)
+    st = status(8)
+    st["map_flag"] = 1
+
+    result = await service._read_rooms(device, st, map_flag=1)
+
+    assert result["rooms"] == []
+    assert result["map_flag"] == 1
+    assert result["maps"] == [
+        {"map_flag": 0, "room_count": 1, "current": False},
+        {"map_flag": 1, "room_count": 0, "current": True},
+    ]

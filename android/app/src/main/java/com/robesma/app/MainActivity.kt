@@ -227,6 +227,9 @@ class MainActivity : AppCompatActivity() {
                     mapSummaries = page.maps
                     selectedMapFlag = page.mapFlag ?: selectedMapFlag
                     renderRooms(page.rooms)
+                    if (page.rooms.isEmpty() && page.maps.size > 1) {
+                        binding.roomsEmptyText.setText(R.string.map_no_rooms)
+                    }
                     renderMapSelector()
                 } catch (error: ApiException) {
                     handleError(error)

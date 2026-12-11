@@ -613,6 +613,11 @@ class RoborockService:
         if chosen is not None and collected.get(chosen):
             return await self._rooms_result(device, collected[chosen], chosen, summaries)
 
+        # An explicitly selected map that exists but has no rooms yet is a
+        # valid empty page, not an error: the user picked it on purpose.
+        if map_flag is not None and map_flag in collected:
+            return await self._rooms_result(device, [], map_flag, summaries)
+
         if known_flags:
             raise rooms_unavailable(
                 localized(

@@ -109,6 +109,7 @@
 
     <!-- Setup screen -->
     <string name="maps_title">Maps</string>
+    <string name="map_no_rooms">This map has no rooms yet. Finish mapping or delete this map in the Roborock app.</string>
     <string name="map_label">Map %1$d</string>
     <string name="map_rooms_count">%1$d rooms</string>
     <string name="map_active_suffix"> \u00b7 active</string>

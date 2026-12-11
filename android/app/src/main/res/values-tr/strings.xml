@@ -109,6 +109,7 @@
 
     <!-- Setup screen -->
     <string name="maps_title">Haritalar</string>
+    <string name="map_no_rooms">Bu haritada henüz oda yok. Roborock uygulamasında haritalandırmayı bitirin veya bu haritayı silin.</string>
     <string name="map_label">Harita %1$d</string>
     <string name="map_rooms_count">%1$d oda</string>
     <string name="map_active_suffix"> \u00b7 aktif</string>
