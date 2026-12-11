@@ -1275,25 +1275,38 @@ class MainActivity : AppCompatActivity() {
                     result != TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
+        // Utterance callbacks arrive on a binder thread. All view/state
+        // updates from them must hop to the main thread, otherwise the mic
+        // button can end up looking disabled while actually being enabled
+        // (its enabled state is read on the UI thread, its appearance was
+        // last painted from the wrong thread).
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                if (utteranceId != null && utteranceId == latestTtsId) setTtsSpeaking(true)
+                mainHandler.post {
+                    if (utteranceId != null && utteranceId == latestTtsId) setTtsSpeaking(true)
+                }
             }
 
             override fun onDone(utteranceId: String?) {
-                onTtsFinished(utteranceId)
-                finishSpeech(utteranceId)
+                mainHandler.post {
+                    onTtsFinished(utteranceId)
+                    finishSpeech(utteranceId)
+                }
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                onTtsFinished(utteranceId)
-                finishSpeech(utteranceId)
+                mainHandler.post {
+                    onTtsFinished(utteranceId)
+                    finishSpeech(utteranceId)
+                }
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
-                onTtsFinished(utteranceId)
-                finishSpeech(utteranceId)
+                mainHandler.post {
+                    onTtsFinished(utteranceId)
+                    finishSpeech(utteranceId)
+                }
             }
         })
     }
@@ -1309,8 +1322,10 @@ class MainActivity : AppCompatActivity() {
         ttsSpeaking = value
         ttsWatchdog?.let(mainHandler::removeCallbacks)
         ttsWatchdog = null
+        // Full resync (not just the mic button) so its enabled appearance
+        // always matches the current busy/speaking state.
         if (::binding.isInitialized) {
-            binding.micButton.isEnabled = !busy && !ttsSpeaking
+            updateControlStates()
         }
     }
 
