@@ -1,11 +1,11 @@
-# Robesma — Voice control for the Roborock Q7 Max
+# Robesma — Voice control for Roborock robot vacuums (V1 protocol)
 
-Control your Roborock Q7 Max with your voice or big buttons, in **English or
-Turkish**. No home server needed: a tiny backend runs on a free cloud VM and
-the Android app talks to it over HTTPS.
+Control your Roborock robot vacuum with your voice or big buttons, in
+**English or Turkish**. No home server needed: a tiny backend runs on a free
+cloud VM and the Android app talks to it over HTTPS.
 
 ```
-[Android app] --HTTPS + Bearer token--> [FastAPI backend] --> Roborock cloud --> [Q7 Max]
+[Android app] --HTTPS + Bearer token--> [FastAPI backend] --> Roborock cloud --> [your vacuum]
 ```
 
 > **Status:** All automated tests pass with a mocked robot. On the real
@@ -95,6 +95,27 @@ icon at the top right of the home screen). Voice needs Google speech
 recognition with
 `en-US` / `tr-TR` downloaded on the phone; every action is also a button.
 
+## Supported robots
+
+Robesma works with Roborock robot vacuums on the **V1 protocol**
+(`python-roborock` exposes them as `pv = "1.0"`). Known V1 models of the
+pinned library include:
+
+- **S series:** S4, S4 Max, S5, S5 Max, S6, S6 Pure, S6 MaxV, S7, S7 MaxV,
+  S7 MaxV Ultra, S7 Pro Ultra, S8, S8 Pro Ultra, S8 MaxV Ultra
+- **Q series:** Q5, Q5 Pro, Q7, **Q7 Max**, Q8 Max, Q Revo (P10),
+  Qrevo S / Pro / MaxV / Master / Curv
+- **Others:** E2, E4, Xiaomi 1S, C1, G10, G10S, G10S Pro, G20S Ultra,
+  Saros 10, Saros 10R, P30 Pro (plus regional aliases such as T6/T7)
+
+**Tested on a real device: Q7 Max only.** Other V1 models should work the
+same way (the backend talks to the protocol, not to a model), but they are
+not owner-verified. Not supported: B01-protocol models (newer Q7/Q10 units
+with `sc`/`ss` model codes) and A01 devices (Dyad wet/dry vacuums, Zeo
+washing machines) — the app shows a clear "not supported" error for those.
+If your account has several V1 vacuums, set `ROBOROCK_DEVICE_NAME` on the
+server to the exact robot name to pick one.
+
 ## Security, in short
 
 - No password is ever stored. Roborock login uses a code emailed to you;
@@ -129,8 +150,8 @@ Protocol, commands and full history: [`ROADMAP.md`](ROADMAP.md).
 
 - Unofficial, reverse-engineered Roborock protocol (via the pinned
   `python-roborock` library) — a Roborock-side change can break it.
-- Q7 Max (V1 protocol) only. Real-device use (voice, TTS, cleaning
-  commands) is owner-confirmed; automated tests still run against a
+- V1-protocol vacuums only (see the supported list above), and only the
+  Q7 Max is owner-tested on real hardware. Automated tests run against a
   mocked robot, never a physical one.
 - Voice wave animation: "voice_wave" by **youngjun kim** (LottieFiles,
   Simple License); Lottie for Android by Airbnb (Apache 2.0).

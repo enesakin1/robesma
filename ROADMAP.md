@@ -11,7 +11,10 @@ Last update: 2026-12-11
 ## 1. Product goal
 
 A Turkish- (and now English-) speaking user who is not tech-savvy controls a
-Roborock Q7 Max with big buttons or voice commands. Supported commands:
+Roborock robot vacuum with big buttons or voice commands. The backend
+supports every vacuum on the V1 protocol (see section 3 for the model list);
+the Q7 Max is the only model owner-tested on real hardware. Supported
+commands:
 
 | # | Command | Action |
 |---|---------|--------|
@@ -93,8 +96,21 @@ Source: `research/python-roborock` (local checkout, git-ignored),
 | Resume | `state == paused`, or charging with an unfinished job (`state in {8, 100}`): `RESUME_SEGMENT_CLEAN` (`in_cleaning == 3`), `RESUME_ZONED_CLEAN` (`2`), `APP_START` (`1`) |
 | Stop | `command.send(RoborockCommand.APP_STOP)` |
 
-The Q7 Max is a V1 device (`pv = "1.0"`). B01 Q7 models differ in map/room
-support; this project uses the V1 path and errors clearly on non-V1 devices.
+Support is gated by protocol, not by model name: in `device_manager.py` a
+device gets V1 traits when `device.pv == "1.0"` (`DeviceVersion.V1`) and its
+category is `VACUUM`. The pinned library (7.13.0, `roborock/const.py`) knows
+these V1 vacuum families: S4/S4 Max, S5/S5 Max, S6/S6 Pure/S6 MaxV, S7 and
+variants (MaxV, MaxV Ultra, Pro Ultra), S8/S8 Pro Ultra/S8 MaxV Ultra, Q5/Q5
+Pro, Q7/Q7 Max/Q7 Plus, Q8 Max, Q Revo (P10) and Qrevo S/Pro/MaxV/Master/
+Curv, E2, E4, 1S, C1, G10/G10S/G10S Pro, G20S Ultra, Saros 10/10R, P30 Pro
+(plus regional aliases such as T6/T7). Not used by this project: B01 models
+(newer Q7/Q10 units with `sc`/`ss` model codes) and A01 devices (Dyad
+wet/dry vacuums, Zeo) — the backend errors clearly instead of guessing.
+Backend device selection prefers a Q7, falls back to a single V1 vacuum,
+and otherwise requires `ROBOROCK_DEVICE_NAME`.
+
+**Tested:** Q7 Max only, on the owner's real robot. Other V1 models are
+expected to work through the same protocol path but are not owner-verified.
 
 **Critical safety rule:** "Resume" runs only when the robot is paused or
 charging with an unfinished job (`in_cleaning` 1/2/3). Room/zone jobs must
@@ -382,4 +398,5 @@ physical clean or map deletion.
 | 2026-11-19 | 13 | Resume after charging break: unfinished jobs distinguished via `in_cleaning`; resume never uses `app_start` for room/zone jobs (`RESUME_SEGMENT_CLEAN` / `RESUME_ZONED_CLEAN` / `APP_START`). Idle-at-dock resume is rejected. |
 | 2026-11-27 | 14 | Transient Roborock dropouts: status/room reads retry once on 502/503/504; the library's generic timeout maps to 504. |
 | 2026-12-11 | 15 | **Bilingual EN/TR:** README rewritten short in English with an AI-agent install prompt; backend `Accept-Language` i18n (EN default); Android default English + `values-tr`, recognizer/TTS follow app language, English voice vocabulary and matching (room names matched as named, never translated). `.idea` files untracked, MIT LICENSE added. Android 1.2.0 (`versionCode 6`); pytest 63, Android tests 69, lint clean. **Owner-confirmed on real devices:** voice commands, TTS replies and physical cleaning commands work. |
-| 2026-12-11 | 15 | **Manual language picker + UI review:** Settings (Setup screen, now reached via the gear icon at the top right of the home screen) gained a System/English/Türkçe picker; the choice is stored locally and applied via `attachBaseContext` wrapping so UI, recognizer, TTS and backend messages always agree. Paired button rows vertically centered with single-line labels (the long dock label could stretch its row and push the buttons out of alignment). Android 1.2.1 (`versionCode 7`). |
+| 2026-12-11 | 15 | **Manual language picker + UI review:** Settings (Setup screen, now reached via the gear icon at the top right of the home screen) gained a System/English/Türkçe picker; the choice is stored locally and applied via `attachBaseContext` wrapping so UI, recognizer, TTS and backend messages always agree. Paired button rows now stretch to equal height (the long dock label wraps inside its own full-height button instead of shifting the row out of alignment). Android 1.2.1 (`versionCode 7`). |
+| 2026-12-11 | 15 | **Supported-devices list:** positioning corrected from "Q7 Max only" to the V1 protocol (`pv = "1.0"` + vacuum category is the library's gate in `device_manager.py`). README/ROADMAP now list the pinned library's known V1 families (S/Q/G/Saros etc.) with an explicit "tested on Q7 Max only" note; B01 (`sc`/`ss`) and A01 devices remain unsupported with a clear error. |
