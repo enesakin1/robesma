@@ -71,7 +71,7 @@ object VoiceCommandParser {
 
     /**
      * Understands "X except all rooms clean" style requests without guessing
-     * ("clean all rooms except the kitchen" / "Mutfak hariç tüm odaları temizle").
+     * ("clean all rooms except the kitchen").
      *
      * The excluded room is matched against the real room list, then the API
      * receives the complement through the existing `clean-rooms` endpoint.

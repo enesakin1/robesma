@@ -473,8 +473,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Asks for an explicit spoken "evet"/"hayır". The dialog is only a fallback
-     * for phones where speech recognition, microphone permission or Turkish TTS
+     * Asks for an explicit spoken yes/no in the current language. The dialog is only a fallback
+     * for phones where speech recognition, microphone permission or matching-language TTS
      * is unavailable; the normal path never requires reading.
      */
     private fun requestVoiceConfirmation(
@@ -657,7 +657,7 @@ class MainActivity : AppCompatActivity() {
             LottieValueCallback<ColorFilter>(tint),
         )
         binding.voiceWave.setFailureListener { error ->
-            Log.e(VOICE_TAG, "Ses animasyonu yüklenemedi", error)
+            Log.e(VOICE_TAG, "Voice animation failed to load", error)
         }
         binding.voiceWave.progress = 0f
         binding.voiceWave.alpha = 0.45f
@@ -685,7 +685,7 @@ class MainActivity : AppCompatActivity() {
         }
         // The app speaks command results aloud. If the microphone is opened
         // while TTS is still talking, the recogniser can hear the app itself
-        // (for example "Mutfak ve Oturma odası temizleniyor") and send the
+        // (for example the app's own "Kitchen and Living room are being cleaned") and send the
         // same command again. Silence TTS and give the audio route a moment
         // to settle before opening the microphone.
         tts?.stop()
@@ -722,9 +722,9 @@ class MainActivity : AppCompatActivity() {
         try {
             ensureRecognizer()
             recognizer?.startListening(buildRecognizerIntent())
-            Log.d(VOICE_TAG, "Dinleme başladı (Google=$recognizerUsesGoogle)")
+            Log.d(VOICE_TAG, "Listening started (Google=$recognizerUsesGoogle)")
         } catch (error: Exception) {
-            Log.e(VOICE_TAG, "Dinleme başlatılamadı", error)
+            Log.e(VOICE_TAG, "Could not start listening", error)
             isListening = false
             removePendingVoiceCallbacks()
             resetVoiceUi()
@@ -759,16 +759,16 @@ class MainActivity : AppCompatActivity() {
             try {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(this, preferred)
                 recognizerUsesGoogle = true
-                Log.i(VOICE_TAG, "Tanıyıcı: ${preferred.flattenToShortString()}")
+                Log.i(VOICE_TAG, "Recognizer: ${preferred.flattenToShortString()}")
             } catch (error: Exception) {
-                Log.w(VOICE_TAG, "Google tanıyıcı açılamadı", error)
+                Log.w(VOICE_TAG, "Could not open the Google recognizer", error)
                 recognizer = null
             }
         }
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             recognizerUsesGoogle = false
-            Log.i(VOICE_TAG, "Varsayılan tanıyıcı kullanılıyor")
+            Log.i(VOICE_TAG, "Using the default recognizer")
         }
         recognizer?.setRecognitionListener(recognitionListener)
     }
@@ -783,7 +783,7 @@ class MainActivity : AppCompatActivity() {
         val services = try {
             packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
         } catch (error: Exception) {
-            Log.w(VOICE_TAG, "Konuşma servisleri sorgulanamadı", error)
+            Log.w(VOICE_TAG, "Could not query speech services", error)
             emptyList()
         }
         // Prefer the full Google app recogniser. Do not force arbitrary
@@ -808,7 +808,7 @@ class MainActivity : AppCompatActivity() {
         recognizer?.destroy()
         recognizer = null
         recognizerUsesGoogle = false
-        Log.i(VOICE_TAG, "Varsayılan tanıyıcıya geçildi")
+        Log.i(VOICE_TAG, "Switched to the default recognizer")
     }
 
     private fun cancelListening() {

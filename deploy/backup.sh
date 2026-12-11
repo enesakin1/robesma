@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Robesma - guvenli SQLite yedegi.
+# Robesma - safe SQLite backup.
 #
 #   sudo bash deploy/backup.sh
 #
-# SQLite'in cevrimici yedek API'si kullanilir (kopyalama sirasinda yazma olsa
-# bile tutarli bir dosya cikar). Cikti: deploy/backups/robesma-<tarih>.db.gz
+# Uses SQLite's online backup API (consistent even if writes happen during copying).
+# Output: deploy/backups/robesma-<date>.db.gz
 #
-# ONEMLI: Bu dosya sifreli Roborock oturumunu ve eslestirme ozetlerini icerir.
-# Sifreli olsa da gizli kabul edin; bulut surucusune herkese acik koymayin.
-# Ayni APP_ENCRYPTION_KEY olmadan geri yuklenen dosya cozulemez.
+# IMPORTANT: This file contains the encrypted Roborock session and pairing hashes.
+# Treat it as secret even though it is encrypted; do not share it publicly.
+# A restored file cannot be decrypted without the same APP_ENCRYPTION_KEY.
 
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if [[ ${EUID} -ne 0 ]]; then
-	echo "Bu betik root olarak calismali:  sudo bash deploy/backup.sh" >&2
+	echo "This script must run as root:  sudo bash deploy/backup.sh" >&2
 	exit 1
 fi
 
@@ -46,7 +46,7 @@ PY
 gzip -f "backups/robesma-${STAMP}.db"
 chmod 600 "backups/robesma-${STAMP}.db.gz"
 
-# Son 14 yedegi tut.
+# Keep the last 14 backups.
 ls -1t backups/robesma-*.db.gz 2>/dev/null | tail -n +15 | xargs -r rm -f
 
-echo "Yedek hazir: deploy/backups/robesma-${STAMP}.db.gz"
+echo "Backup ready: deploy/backups/robesma-${STAMP}.db.gz"

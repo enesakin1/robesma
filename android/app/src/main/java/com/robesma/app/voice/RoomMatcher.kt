@@ -12,8 +12,8 @@ import com.robesma.app.net.Room
  *  - no match -> [RoomMatchResult.isUnknown]
  *  - one spoken phrase matches several rooms -> ambiguous, ask the user
  *
- * Turkish suffixes and final-consonant softening are handled for Turkish
- * (mutfak/mutfağı, çocuk/çocuğu, salon/salonu); English gets a light plural
+ * Turkish suffixes and final-consonant softening are handled for Turkish;
+ * English gets a light plural
  * stemmer (kitchen/kitchens). No language model is involved.
  */
 object RoomMatcher {

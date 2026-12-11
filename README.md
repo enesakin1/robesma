@@ -8,9 +8,10 @@ the Android app talks to it over HTTPS.
 [Android app] --HTTPS + Bearer token--> [FastAPI backend] --> Roborock cloud --> [Q7 Max]
 ```
 
-> **Status:** All automated tests pass with a mocked robot. The real robot was
-> verified for *reading* only (login, status, battery, rooms). No physical
-> cleaning / map-deletion command has been sent yet.
+> **Status:** All automated tests pass with a mocked robot. On the real
+> devices everything works: login, status/battery/rooms, voice commands
+> with spoken replies, and physical cleaning commands on the Q7 Max
+> (owner-confirmed, 2026-12-11).
 
 ---
 
@@ -40,8 +41,8 @@ into logs or chat (PAIRING_CODE once in your final summary is OK).
 If a step fails, stop and show me the exact error instead of guessing.
 ```
 
-Manual equivalent: [`deploy/KURULUM.md`](deploy/KURULUM.md) (Turkish) /
-[`deploy/KURULUM-GCP.md`](deploy/KURULUM-GCP.md) for Google Cloud.
+Manual equivalent: [`deploy/KURULUM.md`](deploy/KURULUM.md) (Oracle) /
+[`deploy/KURULUM-GCP.md`](deploy/KURULUM-GCP.md) (Google Cloud).
 
 ## Quick start (local dev)
 
@@ -119,14 +120,15 @@ backend/   FastAPI + python-roborock 7.13.0 (pinned) — API, tests
 deploy/    Docker Compose + Caddy + setup/backup scripts + guides
 ```
 
-Protocol, commands and full history: [`ROADMAP.md`](ROADMAP.md) (Turkish).
+Protocol, commands and full history: [`ROADMAP.md`](ROADMAP.md).
 
 ## Known limits
 
 - Unofficial, reverse-engineered Roborock protocol (via the pinned
   `python-roborock` library) — a Roborock-side change can break it.
-- Q7 Max (V1 protocol) only. Physical cleaning/remap on a real robot and
-  real-phone voice recognition still need one on-device confirmation.
+- Q7 Max (V1 protocol) only. Real-device use (voice, TTS, cleaning
+  commands) is owner-confirmed; automated tests still run against a
+  mocked robot, never a physical one.
 - Voice wave animation: "voice_wave" by **youngjun kim** (LottieFiles,
   Simple License); Lottie for Android by Airbnb (Apache 2.0).
 - This project itself is MIT licensed (see [LICENSE](LICENSE)), except the

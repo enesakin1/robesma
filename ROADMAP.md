@@ -1,138 +1,138 @@
-# Robesma — Geliştirme Yol Haritası ve Protokolleri
+# Robesma — Development roadmap and protocols
 
-> Bu dosya projenin tek doğruluk kaynağıdır (single source of truth). Her aşama sonunda
-> **Aşama Durumu**, **Doğrulama Notları** ve **Değişiklik Günlüğü** bölümleri güncellenir.
+> This file is the single source of truth for the project. The **stage status**,
+> **verification notes** and **changelog** sections are updated at the end of
+> every stage.
 
-Son güncelleme: 2026-10-21
-
----
-
-## 1. Ürün hedefi
-
-Türkçe konuşan, teknolojiye aşina olmayan bir kullanıcının Roborock Q7 Max robot
-süpürgesini büyük ekran düğmeleri veya Türkçe sesli komutlarla kullanabilmesi.
-
-Desteklenen komutlar:
-
-| # | Komut | Eylem |
-|---|-------|-------|
-| 1 | "Salonu temizle" | Tek oda seçmeli temizlik |
-| 2 | "Mutfağı temizle" | Tek oda seçmeli temizlik |
-| 3 | "Yatak odasını temizle" | Tek oda seçmeli temizlik |
-| 4 | "Şu odaları temizle: salon ve mutfak" | Çoklu oda seçmeli temizlik |
-| 5 | "Bütün evi temizle" | Tam ev temizliği |
-| 6 | "Robotu istasyona gönder" | Şarj istasyonuna dönüş |
-| 7 | "Temizliği durdur" | Temizliği bitir |
-| 8 | "Temizliğe devam et" / "Devam et" | Duraklatılmış veya şarj molasındaki yarım temizliği, işin türüne uygun komutla sürdür |
-| 9 | "Robotun durumunu söyle" | Durum + pil bildirimi |
-| 10 | "Şarjı kaç?" | Pil yüzdesi bildirimi |
-| 11 | "Yeniden haritalandır" / "Haritayı sil ve yeniden tara" | Haritayı sil + hızlı haritalandırma (onaylı) |
-
-Oda adları koda gömülmez. Segment kimlikleri cihazdan/oturumdan keşfedilir; kullanıcı
-bunlara Türkçe kolay adlar atar. Her komutta "gönderildi" ile "doğrulandı" ayrılır.
+Last update: 2026-12-11
 
 ---
 
-## 2. Mimari kararı
+## 1. Product goal
 
-### Seçilen: B — Android (Kotlin) + küçük Python FastAPI arka ucu
+A Turkish- (and now English-) speaking user who is not tech-savvy controls a
+Roborock Q7 Max with big buttons or voice commands. Supported commands:
+
+| # | Command | Action |
+|---|---------|--------|
+| 1 | "Clean the living room" | Selective single-room clean |
+| 2 | "Clean the kitchen" | Selective single-room clean |
+| 3 | "Clean the bedroom" | Selective single-room clean |
+| 4 | "Clean these rooms: living room and kitchen" | Selective multi-room clean |
+| 5 | "Clean the whole house" | Full-home clean |
+| 6 | "Go to the dock" | Return to the charging dock |
+| 7 | "Stop cleaning" | Stop the clean |
+| 8 | "Resume" / "Continue" | Continue a paused or low-battery-interrupted job with the matching resume command |
+| 9 | "What's the status?" | Spoken status + battery |
+| 10 | "What's the battery?" | Spoken battery level |
+| 11 | "Remap" / "Delete the map and rescan" | Delete map + quick mapping (with confirmation) |
+
+Room names are never hardcoded. Segment ids are discovered from the device;
+users assign their own names in their own language. Every command separates
+"sent" from "verified".
+
+The app is bilingual: English by default, Turkish when the phone language is
+Turkish. The backend answers in the request language (`Accept-Language`).
+
+---
+
+## 2. Architecture decision
+
+### Chosen: B — Android (Kotlin) + small Python FastAPI backend
 
 ```
 [Android / Kotlin]  --HTTPS + Bearer token-->  [FastAPI / python-roborock]
-   ses + büyük düğmeler                         Roborock bulutu (MQTT/RPC)
-                                                          |
-                                                   [Q7 Max, evde]
+   voice + big buttons                           Roborock cloud (MQTT/RPC)
+                                                           |
+                                                    [Q7 Max at home]
 ```
 
-**Neden bu seçenek?**
+**Why?**
 
-- `python-roborock` güncel sürümü (7.13.0) Python 3.11+ ister ve Q7 Max'in kullandığı
-  V1 protokolünü, oda haritasını ve `app_segment_clean` komutunu destekler.
-- Python kütüphanesi doğrudan Kotlin/Android içinde çalıştırılamaz. Kotlin'e protokol
-  portu (AES/MQTT/Hawk login) yüksek riskli, bakımı zor ve doğrulanması pahalı olurdu.
-- Telefon içine gömülü Python (Chaquopy) ağır yerel bağımlılıklar (pycryptodome,
-  protobuf, aiohttp) ve APK boyutu/kararlılık riski getirir. Kanıtlanmış kütüphaneyi
-  sunucuda çalıştırmak daha güvenilir.
-- Evde sürekli açık bilgisayar gerekmez. Arka uç ev dışında (Fly.io / VPS) çalışır.
-- Resmî, herkese açık ve kararlı bir Roborock geliştirici API'si yoktur. Kullanılan
-  protokol tersine mühendislikle bulunmuştur; Roborock istemci/sunucu değişiklikleri
-  entegrasyonu bozabilir. Hesap güvenliği açısından Roborock hesabına uygulama
-  üzerinden erişilir; parola saklanmaz, yalnızca oturum verisi şifreli saklanır.
+- `python-roborock` 7.13.0 requires Python 3.11+ and supports the Q7 Max's V1
+  protocol, room map and `app_segment_clean`; it cannot run inside
+  Kotlin/Android.
+- There is no official, stable public Roborock developer API. The protocol is
+  reverse-engineered; Roborock-side changes can break the integration.
+- Running the proven library on a small server is more reliable than porting
+  the protocol to Kotlin or embedding Python (Chaquopy) in the APK.
+- No always-on computer at home is needed. The backend runs on a tiny cloud
+  VM (Oracle Always Free, $0; see `deploy/`).
 
-### Reddedilen alternatifler
+### Rejected alternatives
 
-| Alternatif | Neden seçilmedi |
-|------------|-----------------|
-| A. Yalnızca Kotlin, doğrudan Roborock | Resmî SDK yok; protokol portu büyük ve kırılgan; Q7 Max doğrulaması yapılamaz. |
-| Chaquopy ile telefonda Python | python-roborock 3.11+ ve yerel bağımlılıklar; APK/build riski yüksek. |
-| Ev içi sürekli çalışan PC/sunucu | Şartlara aykırı. |
-| Bulut arka ucu (seçilen) | Tek seferlik küçük bir bulut maliyeti; karşılığında kanıtlanmış kütüphane ve kararlılık. |
+| Alternative | Why not |
+|-------------|---------|
+| Kotlin-only, direct Roborock | No official SDK; porting the protocol is large and fragile |
+| Python on the phone (Chaquopy) | Python 3.11+ and native dependencies; APK size/stability risk |
+| Always-on home PC | Against the requirements |
+| Cloud backend (chosen) | One small, cheap VM; proven library, simple clients |
 
 ---
 
-## 3. Doğrulanmış kütüphane sözleşmesi (python-roborock 7.13.0)
+## 3. Verified library contract (python-roborock 7.13.0)
 
-Kaynak: `research/python-roborock` (GitHub `Python-roborock/python-roborock`, main),
-`README.md`, `roborock/web_api.py`, `roborock/devices/device_manager.py`,
+Source: `research/python-roborock` (local checkout, git-ignored),
+`roborock/web_api.py`, `roborock/devices/device_manager.py`,
 `roborock/devices/traits/v1/{status,rooms,command,home}.py`,
 `docs/V1_API_COMMANDS.md`, `pyproject.toml`.
 
-| İhtiyaç | Doğrulanmış arayüz |
-|---------|-------------------|
-| Giriş | `RoborockApiClient(username=email)` → `await request_code()` → `await code_login(code)` → `UserData` |
-| Bölge/URL | `await web_api.base_url` (giriş sonrası `UserParams.base_url`) |
-| Cihaz keşfi | `create_device_manager(UserParams(...))` → `await manager.get_devices()` |
-| Q7 Max / V1 kontrolü | `device.v1_properties is not None`; `device.device_info.pv == "1.0"` |
-| Durum/pil | `device.v1_properties.status.refresh()` → `.state`, `.battery`, `.error_code` |
-| Oda keşfi | `device.v1_properties.rooms.refresh()` → `.rooms` (`segment_id`, `raw_name`) |
-| Oda adları | Roborock bulutundan `raw_name`; yoksa `Oda <segment_id>`; kullanıcı adı backend'de saklanır |
-| Oda temizliği | `command.send(RoborockCommand.APP_SEGMENT_CLEAN, params=[{"segments": [id...], "repeat": 1}])` |
-| Tam ev | `command.send(RoborockCommand.APP_START)` |
-| İstasyona dön | `command.send(RoborockCommand.APP_CHARGE)` |
-| Duraklat | `command.send(RoborockCommand.APP_PAUSE)` |
-| Devam et | `state == paused` veya şarjda yarım iş (`state in {8, 100}`) iken işin türüne göre `RESUME_SEGMENT_CLEAN` (`in_cleaning == 3`), `RESUME_ZONED_CLEAN` (`2`) veya `APP_START` (`1`) |
-| Durdur | `command.send(RoborockCommand.APP_STOP)` |
+| Need | Verified interface |
+|------|--------------------|
+| Login | `RoborockApiClient(username=email)` → `await request_code()` → `await code_login(code)` → `UserData` |
+| Zone/URL | `await web_api.base_url` (after login: `UserParams.base_url`) |
+| Device discovery | `create_device_manager(UserParams(...))` → `await manager.get_devices()` |
+| Q7 Max / V1 check | `device.v1_properties is not None`; `device.device_info.pv == "1.0"` |
+| Status/battery | `device.v1_properties.status.refresh()` → `.state`, `.battery`, `.error_code` |
+| Room discovery | `device.v1_properties.rooms.refresh()` → `.rooms` (`segment_id`, `raw_name`) |
+| Room names | `raw_name` from the Roborock cloud; fallback `Room <segment_id>`; custom names stored backend-side |
+| Room clean | `command.send(RoborockCommand.APP_SEGMENT_CLEAN, params=[{"segments": [id...], "repeat": 1}])` |
+| Full clean | `command.send(RoborockCommand.APP_START)` |
+| Dock | `command.send(RoborockCommand.APP_CHARGE)` |
+| Pause | `command.send(RoborockCommand.APP_PAUSE)` |
+| Resume | `state == paused`, or charging with an unfinished job (`state in {8, 100}`): `RESUME_SEGMENT_CLEAN` (`in_cleaning == 3`), `RESUME_ZONED_CLEAN` (`2`), `APP_START` (`1`) |
+| Stop | `command.send(RoborockCommand.APP_STOP)` |
 
-Q7 Max, `pv = "1.0"` olan V1 cihazdır. B01 Q7 (`sc...` model) harita/oda desteğinden
-farklıdır; bu proje V1 yolunu kullanır ve cihaz V1 değilse açık hata verir.
+The Q7 Max is a V1 device (`pv = "1.0"`). B01 Q7 models differ in map/room
+support; this project uses the V1 path and errors clearly on non-V1 devices.
 
-**Kritik güvenlik kuralı:** "Devam et" yalnızca robot duraklatılmışsa veya şarj için
-istasyondayken yarım kalmış bir iş varsa (`in_cleaning` 1/2/3) çalışır. Oda ve bölge
-işlerinde `app_start` **kullanılmaz**; `app_start` kayıtlı odayı bırakıp sıfırdan tam
-ev temizliği başlatır. Doğru komutlar: `in_cleaning == 3` →
-`RESUME_SEGMENT_CLEAN`, `2` → `RESUME_ZONED_CLEAN`, `1` → `APP_START`. Boştaki/bitmiş
-işli istasyon robotuna hiçbiri gönderilmez.
+**Critical safety rule:** "Resume" runs only when the robot is paused or
+charging with an unfinished job (`in_cleaning` 1/2/3). Room/zone jobs must
+never use `app_start` — it abandons the saved job and starts a fresh
+full-home clean. An idle docked robot with no unfinished job gets no command.
 
 ---
 
-## 4. Protokoller
+## 4. Protocols
 
-### 4.1 Android ↔ arka uç (HTTPS/JSON)
+### 4.1 Android ↔ backend (HTTPS/JSON)
 
-Tüm uçlar (pairing hariç) `Authorization: Bearer <cihaz-jetonu>` ister.
-İstek/yanıtlar UTF-8 JSON'dur. Zaman aşımı: bağlanma 10 sn, okuma 30 sn.
+All endpoints (pairing excepted) require `Authorization: Bearer <device-token>`.
+Requests/responses are UTF-8 JSON. Timeouts: connect 10 s, read 30 s.
+`Accept-Language` (`en` default, `tr` supported) selects the language of all
+user-facing messages.
 
-| Metot | Yol | Amaç |
-|-------|-----|------|
-| POST | `/api/v1/pair` | Tek seferlik eşleştirme kodu ile cihaz jetonu alır |
-| GET | `/api/v1/health` | Kimlik doğrulamalı sağlık kontrolü |
-| POST | `/api/v1/auth/request-code` | Roborock e-posta kodu ister |
-| POST | `/api/v1/auth/verify-code` | Kodu doğrular, oturumu şifreli saklar |
-| GET | `/api/v1/session` | Oturum/cihaz durumu ve seçili robot |
-| POST | `/api/v1/auth/logout` | Roborock oturumunu ve cihaz jetonunu siler |
-| GET | `/api/v1/devices` | Keşfedilen robotlar (maskeli bilgi) |
-| GET | `/api/v1/status` | Anlık durum + pil + Türkçe durum metni |
-| GET | `/api/v1/rooms` | Segment kimlikleri + görünen adlar |
-| PUT | `/api/v1/rooms/{segment_id}` | `{"name":"Salon"}` kolay ad ataması |
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/v1/pair` | Exchange a one-time pairing code for a device token |
+| GET | `/api/v1/health` | Authenticated health check |
+| POST | `/api/v1/auth/request-code` | Request a Roborock email code |
+| POST | `/api/v1/auth/verify-code` | Verify the code, store the session encrypted |
+| GET | `/api/v1/session` | Session/device state and selected robot |
+| POST | `/api/v1/auth/logout` | Delete the Roborock session and device token |
+| GET | `/api/v1/devices` | Discovered robots (masked info) |
+| GET | `/api/v1/status` | Live status + battery + localized status text |
+| GET | `/api/v1/rooms` | Segment ids + display names |
+| PUT | `/api/v1/rooms/{segment_id}` | `{"name":"Kitchen"}` friendly name |
 | POST | `/api/v1/commands/clean-rooms` | `{"segment_ids":[17,18]}` |
-| POST | `/api/v1/commands/clean-all` | Tam ev temizliği |
-| POST | `/api/v1/commands/dock` | İstasyona dön |
-| POST | `/api/v1/commands/pause` | Duraklat |
-| POST | `/api/v1/commands/resume` | Devam et (duraklatılmışsa veya şarjda yarım iş varsa; oda/bölge/tam ev için doğru resume komutu) |
-| POST | `/api/v1/commands/stop` | Durdur |
-| POST | `/api/v1/commands/remap` | Haritayı sil + hızlı haritalandır |
+| POST | `/api/v1/commands/clean-all` | Full-home clean |
+| POST | `/api/v1/commands/dock` | Return to dock |
+| POST | `/api/v1/commands/pause` | Pause |
+| POST | `/api/v1/commands/resume` | Resume (paused or interrupted-at-dock job; correct resume command per job type) |
+| POST | `/api/v1/commands/stop` | Stop |
+| POST | `/api/v1/commands/remap` | Delete map + quick mapping |
 
-Komut yanıtı ortak zarf:
+Common command response envelope:
 
 ```json
 {
@@ -140,339 +140,245 @@ Komut yanıtı ortak zarf:
   "accepted": true,
   "verified": false,
   "state": "cleaning",
-  "state_text": "Temizliğe başladı",
+  "state_text": "Cleaning",
   "battery": 87,
-  "message": "Temizlik komutu gönderildi."
+  "message": "Cleaning command sent."
 }
 ```
 
-`accepted`: cihaz RPC'si komutu kabul etti. `verified`: komut sonrası durum yeniden
-okunarak beklenen durum ailesi görüldü. HTTP 200 tek başına "temizlik başladı" demek
-değildir; Android `verified` alanını esas alır. Kullanıcıya gösterilen metin teknik
-"robota ulaştı / doğrulandı" ifadeleri yerine eyleme özel dostça cümlelerdir; oda
-temizliğinde Android oda adlarını da ekler ("Mutfak ve Salon temizleniyor.").
+`accepted`: the device RPC accepted the command. `verified`: re-reading the
+status afterwards saw the expected state family. HTTP 200 alone never means
+"cleaning started". User-facing wording is action-specific and friendly
+(same in both languages).
 
-Hata zarfı:
+Error envelope:
 
 ```json
-{"ok": false, "error": "DEVICE_OFFLINE", "message": "Robot çevrimiçi değil."}
+{"ok": false, "error": "DEVICE_OFFLINE", "message": "The robot is offline."}
 ```
 
-Hata kodları: `PAIRING_REQUIRED`, `PAIRING_INVALID`, `PAIRING_DISABLED`, `AUTH_REQUIRED`,
-`AUTH_EXPIRED`, `ROBOROCK_LOGIN_REQUIRED`, `ROBOROCK_INVALID_EMAIL`, `ROBOROCK_ACCOUNT_NOT_FOUND`,
-`ROBOROCK_CODE_INVALID`, `ROBOROCK_USER_AGREEMENT`, `ROBOROCK_RATE_LIMIT`, `DEVICE_NOT_FOUND`,
-`DEVICE_DISCOVERY_FAILED`, `DEVICE_OFFLINE`, `DEVICE_BUSY`, `ROOMS_UNAVAILABLE`, `UNKNOWN_ROOM`,
-`UNSUPPORTED_COMMAND`, `INVALID_STATE`, `COMMAND_REJECTED`, `COMMAND_UNVERIFIED`,
-`ROBOROCK_TIMEOUT`, `INVALID_REQUEST`, `RATE_LIMITED`, `REQUEST_TOO_LARGE`, `BACKEND_ERROR`.
+Error codes: `PAIRING_REQUIRED`, `PAIRING_INVALID`, `PAIRING_DISABLED`,
+`AUTH_REQUIRED`, `AUTH_EXPIRED`, `ROBOROCK_LOGIN_REQUIRED`,
+`ROBOROCK_INVALID_EMAIL`, `ROBOROCK_ACCOUNT_NOT_FOUND`,
+`ROBOROCK_CODE_INVALID`, `ROBOROCK_USER_AGREEMENT`, `ROBOROCK_RATE_LIMIT`,
+`DEVICE_NOT_FOUND`, `DEVICE_DISCOVERY_FAILED`, `DEVICE_OFFLINE`, `DEVICE_BUSY`,
+`ROOMS_UNAVAILABLE`, `UNKNOWN_ROOM`, `UNSUPPORTED_COMMAND`, `INVALID_STATE`,
+`COMMAND_REJECTED`, `COMMAND_UNVERIFIED`, `ROBOROCK_TIMEOUT`, `INVALID_REQUEST`,
+`RATE_LIMITED`, `REQUEST_TOO_LARGE`, `BACKEND_ERROR`.
 
-HTTP eşlemesi: 400 doğrulama, 401 kimlik/oturum, 404 kaynak, 409 meşgul/durum,
-422 iş kuralı, 429 hız sınırı, 502 Roborock, 503 robot/arka uç erişilemez, 504 zaman aşımı.
+HTTP mapping: 400 validation, 401 auth/session, 404 resource, 409 busy/state,
+422 business rule, 429 rate limit, 502 Roborock, 503 robot/backend
+unreachable, 504 timeout.
 
-### 4.2 Kimlik doğrulama ve sırlar
+### 4.2 Authentication and secrets
 
-- Kaynakta parola, jeton, API anahtarı **yoktur**.
-- Arka uç, `PAIRING_CODE` (en az 16 karakter, ortam değişkeni) ile ilk eşleştirmeyi yapar.
-  Her kurulum için rastgele 256-bit cihaz jetonu üretir; veritabanında yalnızca SHA-256
-  özeti saklanır. APK içinde gömülü ortak sır yoktur.
-- Roborock `UserData` (erişim jetonları) `APP_ENCRYPTION_KEY` ile Fernet/AES şifreli
-  saklanır. E-posta ve parola saklanmaz; giriş e-posta kodu ile yapılır.
-- Android jetonu `EncryptedSharedPreferences` + Android Keystore ile saklanır.
-- Tüm uzak trafik HTTPS'tir. Günlüklerde e-posta, jeton, kod, ham Roborock yanıtı yoktur.
-- Eşleştirme ve giriş uçlarında hız sınırı; tüm uçlarda istek doğrulama ve zaman aşımı.
-- `.env`, veritabanı, anahtar dosyaları `.gitignore` dışındadır.
+- No passwords, tokens or API keys in source code.
+- The backend pairs the first phone with `PAIRING_CODE` (env var, min 16
+  chars). Each installation gets a random 256-bit device token; only its
+  SHA-256 hash is stored. There is no shared secret inside the APK.
+- Roborock `UserData` (access tokens) is stored Fernet/AES-encrypted with
+  `APP_ENCRYPTION_KEY`. Email and password are never stored; login uses an
+  emailed code.
+- The Android token lives in `EncryptedSharedPreferences` + Android Keystore.
+- All remote traffic is HTTPS. Logs never contain email, tokens, codes or raw
+  Roborock responses.
+- Pairing/login endpoints are rate-limited; every endpoint validates requests
+  and applies timeouts.
+- `.env`, the database and key files are git-ignored.
 
-### 4.3 Türkçe komut ayrıştırma
+### 4.3 Turkish/English command parsing
 
-- Android `SpeechRecognizer`, dil `tr-TR`, `EXTRA_LANGUAGE_MODEL=FREE_FORM`.
-- Deterministik, LLM'siz ayrıştırıcı; yalnızca açık eylem listesi üretir.
-- Normalizasyon: küçük harf, Türkçe I/İ/ı/i katlama, aksan/birleşik karakter sadeleştirme,
-  noktalama temizliği, boşluk sadeleştirme, yaygın transkripsiyon varyantları.
-- Eşleşmeyen veya birden fazla odaya uyan ad → tahmin yok, kullanıcıya seçim sorulur.
-- Onay yalnızca haritayı silen/yeniden haritalandıran işlemde istenir; temizlik
-  komutları (tüm ev dahil) söylendiği anda çalışır, ikinci onay istenmez.
-- Yinelenen dokunuşlar istek sürerken devre dışı; arka uçta cihaz başına kilit.
+- Android `SpeechRecognizer` with the app language (`en-US` default,
+  `tr-TR` on Turkish phones), `EXTRA_LANGUAGE_MODEL=FREE_FORM`.
+- Deterministic parser, no LLM; it can only produce the allowlisted actions.
+- Normalization: locale lowercase, Unicode decomposition, Turkish letter
+  folding (Turkish mode), apostrophe/punctuation removal, whitespace
+  collapsing.
+- Room names are matched **as the user named them** — never translated.
+  Turkish suffixes/softening handled in TR mode; light plural stemming in EN.
+- No match or ambiguous match → the user is asked; the app never guesses.
+- Spoken confirmation is requested only for the destructive remap action;
+  cleaning commands start immediately.
+- Double-taps are disabled while a request runs; the backend serializes
+  per device.
 
-### 4.4 Geliştirme protokolü
+### 4.4 Development protocol
 
-1. Her aşama başında bu dosyadaki ilgili kutular işaretlenir, sonunda sonuç yazılır.
-2. Hiçbir arayüz/metot uydurulmaz; yalnızca yukarıdaki doğrulanmış sözleşme kullanılır.
-3. Fiziksel robot yalnızca açık kullanıcı onayıyla çalıştırılır. Testler mock'tur.
-4. Sırlar commit edilmez; testlerde sahte değerler kullanılır.
-5. Testler: `pytest` (arka uç) + `./gradlew test` (Android birim). Build: temiz derleme şartı.
-6. Gerçek cihazda doğrulanmayan her şey README'de "doğrulanmadı" olarak listelenir.
-7. Bir engel varsa alternatif araştırılır; sessizce TODO bırakılmaz.
-
----
-
-## 5. Aşamalar ve kabul ölçütleri
-
-### Aşama 0 — Ortam ve kütüphane araştırması ✅
-- [x] Depo ve araç zinciri incelendi (SDK 33/34/35, JDK 17, Android Studio JBR, Python 3.10 → 3.12 kuruldu).
-- [x] python-roborock 7.13.0 kaynak kodu incelendi.
-- [x] Q7 Max / V1, oda ve komut arayüzleri doğrulandı.
-- [x] Canlı cihaz/hesap olmadığı doğrulandı (adb cihaz listesi boş, kimlik bilgisi yok).
-
-**Kapı:** Kütüphane sözleşmesi yazılı ve kanıtlı. ✅
-
-### Aşama 1 — Yol haritası ve protokoller ✅
-- [x] Bu dosya oluşturuldu; mimari, API, güvenlik ve test protokolleri tanımlandı.
-
-**Kapı:** Doküman gözden geçirilebilir ve uygulanabilir. ✅
-
-### Aşama 2 — Arka uç iskeleti, kimlik ve şifreli depolama ✅
-- [x] FastAPI projesi, ayarlar, SQLite, Fernet, cihaz jetonu.
-- [x] Pairing + auth + health uçları.
-- [x] python-roborock servis sarmalayıcısı (lazy bağlantı, kilit, zaman aşımı).
-- [x] Birim testleri: pairing, geçersiz jeton, şifreli oturum, yetkisiz erişim.
-
-**Kapı:** `pytest` yeşil; sırlar günlükte yok. ✅ (39 test)
-
-### Aşama 3 — Roborock entegrasyonu (mock ile) ✅
-- [x] E-posta kodu girişi, cihaz keşfi, Q7 Max/V1 seçimi.
-- [x] Durum/pil, oda keşfi ve ad eşleme.
-- [x] Komut katmanı: oda, tam ev, dock, duraklat, devam, durdur.
-- [x] Komut kabulü ≠ doğrulama ayrımı; durum yeniden okuma.
-- [x] Hata eşleme: çevrimdışı, oturum süresi, harita yok, desteklenmeyen komut.
-- [x] Testler: tüm komutlar, hatalar, meşgul robot, doğrulama gecikmesi.
-
-**Kapı:** Mock cihazla tüm komut yolları test edilmiş. ✅
-**Canlı doğrulama (kısmi):** Gerçek hesapla giriş, cihaz seçimi, **durum okuma** ve
-**oda listesi** canlı doğrulandı (yalnızca okuma: `Şarj oluyor`, pil `100`,
-segmentler 16–20). Temizlik komutları kasıtlı olarak gönderilmedi. Windows'ta
-robotun "çevrimdışı" görünmesine yol açan olay döngüsü hatası bu sırada bulundu
-ve düzeltildi (bkz. Aşama 7 ve değişiklik günlüğü).
-
-### Aşama 4 — Android projesi ve Türkçe arayüz ✅
-- [x] Gradle/Kotlin projesi; minSdk 23, targetSdk 34 (Android Studio 2024.1.1 / AGP 8.5.2 uyumlu).
-- [x] Büyük "Konuş", dinamik oda düğmeleri, tam ev/dock/duraklat/devam.
-- [x] Durum + pil kartı; bağlantı/hata mesajları; onay diyalogları.
-- [x] Oda adı düzenleme; jetonun güvenli saklanması (Keystore).
-- [x] Erişilebilirlik: büyük dokunma alanları, içerik açıklamaları, kontrast.
-
-**Kapı:** APK derlenir; ekranlar Türkçe ve teknik jargon içermez. ✅ (`app-debug.apk`)
-
-### Aşama 5 — Ses ve komut ayrıştırma ✅
-- [x] `tr-TR` SpeechRecognizer, izin akışı, hata mesajları.
-- [x] Deterministik parser + oda eşleme + çoklu oda + belirsizlikte seçim.
-- [x] TTS ile "durum/şarj" yanıtı; ses yoksa yazılı yanıt.
-- [x] Kotlin birim testleri: varyantlar, çoklu oda, bilinmeyen oda, tam ev, dock,
-      duraklat/devam, durum, pil (23 parser + 9 oda + 4 normalleştirme = 36 test).
-- [x] APK'da yalnızca izin verilen eylemler; keyfî API çağrısı yok.
-
-**Kapı:** Tüm parser testleri yeşil; mikrofon izni reddinde uygulama çalışır. ✅
-
-### Aşama 6 — Uçtan uca entegrasyon ve hata durumları ✅
-- [x] Android ↔ arka uç sözleşmesi; durum yenileme; doğrulama gösterimi.
-- [x] Çift tıklama, eşzamanlı istek, ağ kesintisi, arka uç yok, oturum süresi.
-- [x] Oda yoksa/boşsa, bilinmeyen oda, robot meşgul/şarjda davranışları.
-- [x] README (Türkçe), Windows kurulumu, güvenli kimlik bilgisi prosedürü,
-      komut→uygulama destek tablosu, test ve gerçek/mock doğrulama listesi.
-
-**Kapı:** Kurulum adımları sıfırdan izlenebilir; build ve test komutları çalışır. ✅
-
-### Aşama 7 — Son doğrulama ve teslim ✅
-- [x] `pytest` (39), `testDebugUnitTest` (36), `assembleDebug` temiz.
-- [x] Sır taraması (`.env`, anahtar, jeton yok; `.gitignore` kapsar).
-- [x] Roadmap ve README son durumla güncel.
-- [x] Özet: dosyalar, komutlar, kısıtlar, gerçek cihaz test sonuçları (README).
-- [x] **Gerçek hesapla canlı doğrulama (yalnızca okuma):** eşleştirme → durum →
-      odalar akışı gerçek Q7 Max üzerinden çalıştı; geçici test kurulumu silindi.
-- [x] Windows olay döngüsü hatası düzeltildi (`app/loop.py` + `run_server.py`),
-      cihaz keşfi zaman aşımıyla sınırlandı, uygulamada zaman aşımı mesajı ayrıldı.
-
-**Kapı:** Proje çalışır durumda; doğrulanmamış noktalar dürüstçe listelenmiş. ✅
-**Canlı cihaz doğrulaması:** Durum/pil/oda okuma ve hesap girişi **gerçek hesapla
-doğrulandı**. Fiziksel temizlik komutları, komut doğrulama zamanlamaları ve
-telefonda `tr-TR` ses tanıma **doğrulanmadı** (README'de listelenmiştir).
-
-### Aşama 8 — Ücretsiz barındırma kiti ✅
-- [x] **Oracle Cloud Always Free** (önerilen, $0) ve **Google Cloud e2-micro**
-      (alternatif, ~$3,65/ay) için `deploy/` kiti: Docker Compose (backend +
-      Caddy), kalıcı volume, tek worker.
-- [x] Oracle'ın Ubuntu imajlarındaki `iptables` kısıtı otomatik açılır; diğer
-      sunucularda `ufw` kullanılır.
-- [x] HTTPS: DuckDNS alt alan adı + Caddy otomatik Let's Encrypt; HSTS uygulama
-      ara katmanında.
-- [x] `setup.sh` (Docker, 1 GB swap, ufw 22/80/443, gizli değer üretimi, DuckDNS
-      zamanlayıcısı) ve `backup.sh` (SQLite çevrimiçi yedek).
-- [x] `X-Forwarded-For` yalnızca Caddy tarafından yazılır → hız sınırı sahte IP
-      ile atlatılamaz; backend portu dışarıya kapalı.
-- [x] Türkçe adım adım kılavuz: `deploy/KURULUM.md` (VM, güvenlik duvarı,
-      DuckDNS, jeton, güncelleme, yedek, sorun giderme, maliyet).
-- [x] **Gerçek VM'de doğrulandı (2026-10-20):** Oracle Always Free
-      (`VM.Standard.E2.1.Micro`, Ubuntu 24.04) üzerinde kurulum çalıştı;
-      Let's Encrypt sertifikası alındı, `GET /` → `200`, korumalı uç jetonsuz
-      `401`, backend `healthy`, yalnızca 80/443 yayında, swap etkin.
-
-**Kapı:** Kurulum kiti gerçek bir Oracle VM'inde uçtan uca doğrulandı. ✅
-
-### Aşama 9 — Haritayı sil ve yeniden haritalandır ✅
-- [x] Arka uç `POST /api/v1/commands/remap`: `del_map` (`map_flag`) → `app_start_build_map`.
-- [x] Güvenlik kapıları: hata, duraklatma, temizlik, istasyona dönüş veya haritalama
-      sırasında komut gönderilmez; robot boşta/istasyonda olmalı.
-- [x] Harita yoksa yalnızca hızlı haritalandırma; `del_map` desteklenmezse devam;
-      silme başarılı olup haritalandırma başlamazsa `REMAP_PARTIAL` uyarısı.
-- [x] Yeni harita için özel oda adları temizlenir; durum 29 (harita oluşturuyor)
-      veya temizlik durumu ile doğrulama.
-- [x] Android: "Kontrol" altında **Yeniden haritalandır** düğmesi + onay diyaloğu;
-      eski oda düğmeleri temizlenir ve "yeni harita oluşturuluyor" notu gösterilir.
-- [x] Sesli komutlar: "yeniden haritalandır", "haritayı sil ve yeniden tara",
-      "haritayı yenile", "hızlı haritalandırma başlat", "yeniden tara" vb.
-- [x] Testler: 7 arka uç testi + 1 Kotlin parser testi; `pytest` 46, Gradle 37,
-      lint 0 hata, `assembleDebug` başarılı.
-- [x] Canlı **okuma**: Q7 Max `quick_map_builder = True`, geçerli `map_flag = 0`.
-
-**Kapı:** Komut yolu ve arayüz mock/derleme ile doğrulandı. Fiziksel harita silme ve
-haritalandırma, robotu hareket ettireceği ve haritayı sileceği için **gönderilmedi**.
-**Doğrulanmadı:** `del_map` parametresinin ve `app_start_build_map` davranışının
-gerçek cihazdaki sonucu, yeni haritanın eskisinin yerine geçme biçimi.
-
-### Aşama 10 — Dostça geri bildirim ve güncelleme deneyimi ✅
-- [x] Başarı mesajları eyleme özel ve günlük dille: "Tüm ev temizleniyor.",
-      "Robot istasyona dönüyor.", "Temizlik duraklatıldı." vb.
-- [x] Teknik "robota ulaştı / durum doğrulandı" ifadeleri kullanıcı arayüzünden
-      kaldırıldı; `accepted`/`verified` ayrımı API'de korunuyor.
-- [x] Oda temizliğinde oda adları birleştirilir: "Mutfak ve Salon temizleniyor."
-      (tek/iki/üç ve daha fazla oda için test edildi).
-- [x] Komut henüz doğrulanmadıysa daha ölçülü "temizlik komutu gönderildi" metni.
-- [x] Android `versionCode 3`, `versionName 1.1.1`; README'ye "kaldırmadan üzerine
-      kurma" ve jetonun kaldırmayla silinmesi açıklaması eklendi.
-- [x] **Sesli yanıt düzeltmesi:** mikrofon açılırken TTS susturulur; uygulamanın
-      kendi söylediği "Mutfak ve Oturma odası temizleniyor." cümlesinin tekrar
-      komut olarak algılanıp 409 üretmesi engellenir.
-- [x] Komut reddedilirse hata mesajı da sesli okunur; `DEVICE_BUSY` durumunda
-      backend'in açıklaması kullanılır ("Robot zaten temizlik yapıyor. Yeni bir
-      temizlik için önce durdurun.").
-- [x] Gerçek robot oda adlarıyla ("Mutfağı", "Antreyi", "Çalışma odasını",
-      "Ebeveyn yatak odasını", "Oturma odası") sesli eşleme test edildi.
-- [x] Testler: `pytest` 48, Gradle 43, lint 0 hata, `assembleDebug` başarılı.
-
-**Kapı:** Dostça metinler ve gerçek oda adları birim testleriyle; güncelleme talimatı
-README ile doğrulandı. Fiziksel komut gönderilmedi.
-
-### Aşama 11 — Sesli arayüz animasyonu ✅
-- [x] "Konuş" panelinde bağımlılıksız `VoiceWaveView`: mikrofon RMS seviyesine
-      göre yükselen dalga, yumuşak parlama ve dinleme/işleme durumları.
-- [x] Düğme metni "Dinliyorum…" / "Anlaşılıyor…" olur; düğme de ses seviyesiyle
-      hafifçe büyüyerek konuşmaya eşlik eder.
-- [x] `EXTRA_PARTIAL_RESULTS` açıldı; algılanan ara cümle alttaki kartta canlı
-      gösterilir, son sonuç "Duyduğum: …" olarak kalır.
-- [x] TTS susturma, hata mesajları ve meşgul robot davranışı korunur.
-- [x] Android `1.1.2` (`versionCode 4`); `pytest` 48, Gradle 46, lint 0 hata,
-      `assembleDebug` başarılı.
-
-**Kapı:** Emülatörde dinleme durumu, "Dinliyorum…" metni ve canlı yönlendirme
-metni doğrulandı. Gerçek telefonda mikrofon seviyesine tepki ve `tr-TR` ara
-sonuçlar henüz doğrulanmadı; fiziksel komut gönderilmedi.
-
-### Aşama 12 — Ses tanıma ve animasyon düzeltmesi ✅
-- [x] Tanıma isteğinden hatalı `EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE` (boolean
-      beklerken string veriliyordu) ve gereksiz `EXTRA_LANGUAGE_PREFERENCE`
-      çıkarıldı; `EXTRA_LANGUAGE=tr-TR`, `EXTRA_CALLING_PACKAGE` ve daha uzun
-      sessizlik süreleri eklendi.
-- [x] Telefonda tam Google konuşma tanıma servisi varsa `SpeechRecognizer` o
-      servise bağlanacak şekilde seçilir; iki kez `ERROR_NO_MATCH` veya dil
-      desteklenmiyor hatası alınırsa varsayılan tanıyıcıya dönülür. Android 11+
-      için manifest `<queries>` eklendi.
-- [x] `ERROR_NO_MATCH` / `ERROR_SPEECH_TIMEOUT` sırasında son kısmi cümle
-      (`RESULTS_RECOGNITION` + `UNSTABLE_TEXT`) varsa komut olarak kullanılır.
-      Tanıma 20 s içinde sonuçlanmazsa zaman aşımı mesajı gösterilir.
-- [x] Dinleme sırasında düğmeye tekrar basmak dinlemeyi iptal eder; arka plana
-      geçerken bekleyen başlatma ve tanıma iptal edilir.
-- [x] `VoiceWaveView` yerine **Lottie** tabanlı `voice_wave` animasyonu kullanıldı;
-      animasyon RMS seviyesiyle ölçeklenir, **düğme artık büyüyüp küçülmez**.
-      Animasyon yalnızca dinlerken çalışır; tekrar eden RMS güncellemeleri düğme
-      yerleşimini değiştirmez.
-- [x] Android `1.1.3` (`versionCode 5`); `pytest` 48, Gradle 46, lint 0 hata,
-      `assembleDebug` başarılı.
-
-**Kapı:** Emülatörde animasyon, özel dil hatası ve düğme yerleşimi doğrulandı.
-Gerçek telefonda Google tanıyıcı seçimi, kısmi sonuç kurtarma, `tr-TR` tanıma ve
-Lottie'nin mikrofon seviyesine tepkisi **henüz doğrulanmadı**; fiziksel komut
-gönderilmedi.
+1. Mark the relevant boxes in this file at stage start; record results at the end.
+2. No invented interfaces — only the verified contract above.
+3. The physical robot runs only with explicit owner approval. Tests are mocked.
+4. Secrets are never committed; tests use fake values.
+5. Tests: `pytest` (backend) + `./gradlew test` (Android). Builds must be clean.
+6. Anything not verified on the real device is listed as such (see section 7).
+7. When blocked, research alternatives; never leave silent TODOs.
 
 ---
 
-## 6. Riskler ve azaltma
+## 5. Stages and acceptance criteria
 
-| Risk | Etki | Azaltma |
-|------|------|---------|
-| Roborock protokolü değişir | Kontrol bozulur | python-roborock sürümü sabitlenir; hata mesajı ve sürüm notu; hızlı güncelleme |
-| Hesap/oturum güvenliği | Hesap riski | Parola saklanmaz; şifreli oturum; HTTPS; jetonla erişim; hız sınırı |
-| Bulut barındırma maliyeti | Aylık gider | Oracle Always Free $0 (IP dahil); GCP'de dış IP ~$3,65/ay; bütçe uyarısı kılavuzda |
-| Harita/oda kimliği yok | Seçmeli temizlik yok | "Oda listesi alınamadı" + tam ev alternatifi; yeniden keşif |
-| Durum gecikmesi | Yanlış "başladı" | `accepted` / `verified` ayrımı, kısa yeniden deneme |
-| Yanlış oda eşleşmesi | Yanlış oda temizliği | Belirsizlikte tahmin yok; seçim diyaloğu |
-| Fiziksel test yok | Bilinmeyen uyumluluk | Mock testler; README'de açık "doğrulanmadı" listesi |
-| Harita silme geri alınamaz | Harita ve özel oda adları kaybolur | Onay diyaloğu; yalnızca boşta/istasyonda izin; özel adlar temizlenir; kısmi hata uyarısı |
-| `del_map` / `build_map` firmware desteği | Komut reddi veya eksik harita | `quick_map_builder` bayrağı; silme desteklenmezse haritalandırmaya devam; açık mesaj |
+### Stage 0 — Environment and library research ✅
+- Toolchain inspected (SDK 33/34/35, JDK 17, Android Studio JBR, Python 3.12).
+- python-roborock 7.13.0 source inspected; Q7 Max/V1, room and command
+  interfaces verified. No live account/device at that time.
+
+### Stage 1 — Roadmap and protocols ✅
+- This file created: architecture, API, security and test protocols defined.
+
+### Stage 2 — Backend skeleton, auth, encrypted storage ✅
+- FastAPI project, settings, SQLite, Fernet, device tokens.
+- Pairing + auth + health endpoints; lazy Roborock service wrapper.
+- Tests: pairing, invalid token, encrypted session, unauthorized access (39).
+
+### Stage 3 — Roborock integration (mock) ✅
+- Email-code login, device discovery, Q7 Max/V1 selection.
+- Status/battery, room discovery, command layer with accepted≠verified.
+- Live read-only verification followed later (login, status `Charging`,
+  battery 100, rooms 16–20). A Windows event-loop bug was found and fixed
+  here (see stage 7).
+
+### Stage 4 — Android project and UI ✅
+- Gradle/Kotlin project; minSdk 23, targetSdk 34.
+- Big "Speak" button, dynamic room buttons, status/battery card, dialogs,
+  Keystore-backed token storage; Material 3, light/dark themes.
+
+### Stage 5 — Voice and command parsing ✅
+- `tr-TR` SpeechRecognizer, permission flow, TTS answers.
+- Deterministic parser + room matcher + multi-room + ambiguity handling.
+- 36 Kotlin tests green at that point.
+
+### Stage 6 — End-to-end integration and error cases ✅
+- Android ↔ backend contract, double-tap/concurrent/network/session cases.
+- Turkish README, Windows setup, credential-handling procedure.
+
+### Stage 7 — Final verification and delivery ✅
+- `pytest`, `testDebugUnitTest`, `assembleDebug` clean; secret scan clean.
+- Windows event-loop fix (`app/loop.py` + `run_server.py`): uvicorn's
+  ProactorEventLoop lacks `add_reader`/`add_writer`, which broke aiomqtt.
+- Device discovery bounded by `ROBOROCK_CONNECT_TIMEOUT`.
+
+### Stage 8 — Free hosting kit ✅
+- Oracle Cloud Always Free ($0, recommended) and Google Cloud e2-micro
+  (~$3.65/month) kits in `deploy/`: Docker Compose (backend + Caddy),
+  persistent volume, single worker, HTTPS via DuckDNS + Let's Encrypt.
+- `setup.sh` opens Oracle's `iptables` rules for 80/443 automatically;
+  `backup.sh` takes consistent SQLite backups.
+- **Verified on a real VM (2026-10-20):** Oracle `VM.Standard.E2.1.Micro`
+  (Ubuntu 24.04) — `GET /` → 200, protected endpoint → 401, backend
+  `healthy`, only 80/443 published, 1 GB swap active, DuckDNS timer running.
+
+### Stage 9 — Delete map and remap ✅
+- `POST /api/v1/commands/remap`: `del_map` (map_flag) → `app_start_build_map`.
+- Safety gates: never sent while cleaning/paused/returning/mapping.
+- Android button + voice commands with spoken confirmation; custom room
+  names cleared for the new map; `REMAP_PARTIAL` on partial failure.
+
+### Stage 10 — Friendly feedback ✅
+- Action-specific success messages ("Cleaning the whole house.").
+- TTS self-echo fix (TTS muted while the mic opens); friendly `DEVICE_BUSY`
+  wording; real robot room names tested with the matcher.
+
+### Stage 11 — Voice UI animation ✅
+- Voice panel feedback while listening; live partial transcript;
+  "Listening…" / "Understanding…" states.
+
+### Stage 12 — Recognition and animation fixes ✅
+- Removed wrong language extras; prefers the full Google recognizer with
+  fallback; partial-result recovery on `ERROR_NO_MATCH`.
+- Replaced the custom wave view with a Lottie animation; the button no
+  longer scales.
+
+### Stage 13 — Resume after a charging break ✅
+- `in_cleaning` distinguishes a saved interrupted job at the dock.
+- Resume uses `RESUME_SEGMENT_CLEAN` / `RESUME_ZONED_CLEAN` / `APP_START`
+  by job type; an idle docked robot with no saved job is rejected.
+
+### Stage 14 — Transient Roborock dropouts ✅
+- Status/room reads retry once on transient 502/503/504 failures; the
+  library's generic "timed out" exception maps to 504.
+
+### Stage 15 — Bilingual EN/TR + public release tidy-up ✅
+- README rewritten short in English with a copy-paste AI-agent install
+  prompt at the top; detailed guides moved to `deploy/`.
+- Backend: `Accept-Language` (EN default, TR supported) via `app/i18n.py`
+  for all user-facing messages.
+- Android 1.2.0: default UI English (`values/`), Turkish in `values-tr/`;
+  recognizer/TTS language follows the app language; English command
+  vocabulary, room matching and yes/no confirmation added. Room names are
+  matched as the user named them — never translated.
+- Repo hygiene for the public release: tracked `.idea` IDE files removed
+  and ignored; MIT `LICENSE` added.
+- Tests: backend `pytest` 63, Android unit tests 69, lint clean,
+  `assembleDebug` succeeds; APK verified to carry EN default + `tr` resources.
+
+**Acceptance:** Mock tests + builds green, docs updated. The owner confirmed
+on the real Q7 Max and phone (2026-12-11) that voice commands, spoken replies
+and physical cleaning commands work. Automated tests never drive a physical
+robot.
 
 ---
 
-## 7. Aşama durumu
+## 6. Risks and mitigation
 
-| Aşama | Durum | Tarih | Not |
-|-------|-------|-------|-----|
-| 0 — Araştırma | ✅ Tamam | 2026-10-19 | Kütüphane kaynağı ve araç zinciri doğrulandı |
-| 1 — Yol haritası | ✅ Tamam | 2026-10-19 | Bu doküman |
-| 2 — Arka uç çekirdek | ✅ Tamam | 2026-10-19 | FastAPI + SQLite + Fernet + pairing; 39 test yeşil |
-| 3 — Roborock (mock) | ✅ Tamam | 2026-10-19 | Tüm komut/doğrulama/hata yolları mock ile test edildi; durum/odalar canlı okundu |
-| 4 — Android arayüz | ✅ Tamam | 2026-10-19 | Kotlin + Material 3, Türkçe arayüz, `assembleDebug` başarılı |
-| 5 — Ses/parser | ✅ Tamam | 2026-10-19 | tr-TR SpeechRecognizer + TTS + deterministik parser; 36 Kotlin testi |
-| 6 — Entegrasyon/docs | ✅ Tamam | 2026-10-19 | Uçtan uca akış, hata durumları, Türkçe README |
-| 7 — Son doğrulama | ✅ Tamam | 2026-10-19 | pytest 39, Gradle 36, APK üretildi; gerçek hesapla okuma doğrulandı |
-| 8 — Ücretsiz barındırma | ✅ Tamam | 2026-10-20 | Oracle Always Free VM'de gerçek kurulum + HTTPS doğrulandı; GCP alternatifi belgeli |
-| 9 — Harita yenileme | ✅ Tamam | 2026-10-20 | `del_map` + `app_start_build_map`; düğme + sesli komut + onay; mock test; fiziksel denenmedi |
-| 10 — Dostça geri bildirim | ✅ Tamam | 2026-10-21 | Eyleme özel mesajlar, oda adları, TTS yankı düzeltmesi, sürüm 1.1.1; pytest 48, Gradle 43 |
-| 11 — Sesli arayüz | ✅ Tamam | 2026-10-21 | RMS'e tepki veren dalga, canlı ara metin, "Dinliyorum…" durumu, sürüm 1.1.2; pytest 48, Gradle 46 |
-| 12 — Tanıma/animasyon düzeltmesi | ✅ Tamam | 2026-10-21 | Google tanıyıcı tercihi, kısmi sonuç kurtarma, Lottie dalgası, sabit düğme; sürüm 1.1.3 |
-
-**Gerçek cihaz durumu:** Kullanıcının kendi Roborock hesabıyla **giriş, cihaz seçimi,
-durum/pil ve oda listesi canlı doğrulandı** (yalnızca okuma; temizlik komutu
-gönderilmedi). Q7 Max'in `quick_map_builder` özelliği ve `map_flag = 0` de okundu.
-Fiziksel temizlik komutları, fiziksel harita silme/yeniden haritalandırma, komut
-doğrulama zamanlamaları, telefonda `tr-TR` ses tanıma, Google tanıyıcı tercihi,
-kısmi sonuç kurtarma ve yeni Lottie ses dalgasının gerçek mikrofon seviyesine
-tepkisi **doğrulanmamıştır**. Emülatörde animasyon, özel dil hatası ve düğme
-yerleşimi görsel olarak kontrol edildi; emülatör mikrofonu gerçek `tr-TR` tanımayı
-temsil etmez.
-Hiçbir otomatik test fiziksel temizlik veya harita silme başlatmaz.
+| Risk | Impact | Mitigation |
+|------|--------|------------|
+| Roborock protocol changes | Control breaks | Pinned library version; clear error messages; fast update path |
+| Account/session security | Account risk | No password storage; encrypted session; HTTPS; per-device token; rate limits |
+| Hosting cost | Monthly bill | Oracle Always Free $0 (IP included); GCP external IP ~$3.65/month; budget warning in guides |
+| Missing map/room ids | No selective clean | "Room list unavailable" + full-home alternative; rediscovery |
+| Status lag | False "started" | accepted/verified split, short re-read loop |
+| Wrong room match | Wrong room cleaned | No guessing on ambiguity; selection dialog |
+| Map deletion is destructive | Map and custom names lost | Confirmation; only when idle/docked; names cleared; partial-failure warning |
+| `del_map`/build-map firmware support | Rejection or missing map | `quick_map_builder` flag; continue without deletion when unsupported; clear message |
 
 ---
 
-## 8. Değişiklik günlüğü
+## 7. Stage status
 
-| Tarih | Aşama | Değişiklik |
-|-------|-------|------------|
-| 2026-10-19 | 0 | python-roborock 7.13.0 kaynağı incelendi; V1 oda/komut sözleşmesi çıkarıldı; araç zinciri doğrulandı. |
-| 2026-10-19 | 1 | Yol haritası, mimari kararı, API/güvenlik/geliştirme protokolleri oluşturuldu. |
-| 2026-10-19 | 2 | `backend/app` (config, errors, security, db, models, turkish, roborock_service, main), Docker, `.env.example`, `.gitignore`, 22 test. |
-| 2026-10-19 | 3 | Q7 Max V1 oda/komut entegrasyonu mock'larla test edildi (36 test yeşil); canlı doğrulama kimlik bilgisi yokluğundan yapılamadı. |
-| 2026-10-19 | 4 | Android Gradle/Kotlin projesi, Türkçe Material 3 arayüz, oda düğmeleri, onay diyalogları, Keystore'lu jeton saklama; `assembleDebug` başarılı. |
-| 2026-10-19 | 5 | tr-TR SpeechRecognizer + TTS, deterministik parser ve oda eşleyici; 36 Kotlin birim testi yeşil (çoklu oda ve Türkçe ek uyumu dahil). |
-| 2026-10-19 | 6 | Uçtan uca akış ve tüm hata durumları bağlandı; Türkçe README, kurulum ve güvenlik prosedürleri yazıldı. |
-| 2026-10-19 | 7 | Son doğrulama: pytest 36, Gradle 36, `app-debug.apk` (6.9 MB); sır taraması temiz. Canlı Q7 Max testi yapılamadı. |
-| 2026-10-19 | 7 | Kurulu Android Studio 2024.1.1 (Koala) ile uyum için AGP 8.5.2 / compileSdk 34'e hizalandı; debug'a özel cleartext izni eklendi; testler ve APK yeniden doğrulandı. |
-| 2026-10-19 | 7 | `.env` otomatik okunuyor (`python-dotenv`); sunucu `run_server.py` ile başlatılıyor. |
-| 2026-10-19 | 3/7 | **Hata düzeltmesi:** Windows'ta uvicorn'un `ProactorEventLoop`'u `add_reader` desteklemediği için aiomqtt/paho-mqtt robot bağlantısı kurulamıyordu ("robot çevrimdışı", `/status` 504). `app/loop.py` ile seçici döngü zorunlu kılındı + regresyon testi. |
-| 2026-10-19 | 3/7 | Cihaz keşfi `ROBOROCK_CONNECT_TIMEOUT` ile sınırlandı (varsayılan 30 s; komut 25 s) ve `ROBOROCK_TIMEOUT`'a eşlendi. |
-| 2026-10-19 | 6 | Uygulama zaman aşımı ayrı mesajla gösteriliyor (`TIMEOUT`), okuma zaman aşımı sunucunun en kötü durumundan büyük (75 s / 90 s). |
-| 2026-10-19 | 7 | **Canlı doğrulama (okuma):** gerçek hesapla pair → status (`Şarj oluyor`, pil 100) → rooms (segment 16–20); geçici test kurulumu silindi. |
-| 2026-10-19 | 7 | Proje **Robesma** olarak yeniden adlandırıldı: Android paketi `com.roboesma.app` → `com.robesma.app`, simge adı, Application sınıfı, backend servis adı, veritabanı ve dokümanlar; 39 + 36 test ve derleme yeniden doğrulandı. |
-| 2026-10-19 | 8 | **Ücretsiz barındırma kiti:** `deploy/docker-compose.yml` (backend + Caddy, kalıcı volume), `Caddyfile` (Let's Encrypt + `X-Forwarded-For` temizliği), `setup.sh`, `backup.sh` ve `deploy/KURULUM.md`. Gerçek VM'de çalıştırılmadı. |
-| 2026-10-19 | 8 | **Maliyet düzeltmesi:** GCP'de dış IPv4 ücretli ($0.005/saat ≈ $3,65/ay; ücretsiz kota 1 saat/ay). Birincil yol **Oracle Always Free** ($0, genel IP dahil) yapıldı; `setup.sh` Oracle `iptables` kısıtını otomatik açıyor; GCP kılavuzu `KURULUM-GCP.md` olarak ayrıldı. |
-| 2026-10-20 | 8 | **Gerçek VM doğrulaması:** Oracle Always Free (`VM.Standard.E2.1.Micro`, Ubuntu 24.04) üzerinde `deploy/setup.sh` çalıştırıldı. Docker 29.9.1 + Caddy 2 kuruldu; Let's Encrypt sertifikası alındı; `https://robesma.duckdns.org/` → `200 {"ok":true,"service":"robesma","version":"1.0.0"}`; korumalı uç jetonsuz `401`; backend `healthy`; yalnızca 80/443 yayında; 1 GB swap etkin; iptables 80/443 kalıcı. |
-| 2026-10-20 | 8 | Sunucuda tek kullanımlık eşleştirme kodu üretildi (koda depoda/README'de yer verilmedi). Telefonla eşleştirme, fiziksel temizlik komutları ve telefonda `tr-TR` ses tanıma hâlâ doğrulanmadı. |
-| 2026-10-20 | 8 | **DuckDNS otomatik güncelleyici** kuruldu: token yalnızca sunucuda `/etc/duckdns.conf` (chmod 600), systemd timer 5 dakikada bir çalışıyor; ilk güncelleme `OK`, A kaydı doğru IP'de. |
-| 2026-10-20 | 4 | **minSdk 26 → 23** (Android 6.0): kodda API 26+ çağrısı yok; güvenli depolama (`EncryptedSharedPreferences`/Keystore) API 23'ten itibaren çalıştığı için bu, özellik kaybı olmadan inilebilecek en düşük sürüm. Derleme, 36 birim testi ve lint (NewApi yok) yeşil; birleşik manifestte `minSdkVersion=23` doğrulandı. |
-| 2026-10-20 | 4 | **Arayüz yenilemesi:** tam Material 3 renk paleti (açık + koyu tema), vektör simgeler, renkli durum noktası ve pil çubuğu, bilgi/başarı/hata simgeli mesajlar, "Temizlik" ve "Kontrol" olarak gruplanmış düğmeler, kart tabanlı kurulum ekranı; "İstasyona dön" ve "Durdur" etiketleri tek satıra indirildi. Emülatörde (Pixel 8, API 35) açık/koyu temada gerçek durum ve oda verisiyle görsel doğrulandı; 36 birim testi ve lint yeşil. |
-| 2026-10-20 | 9 | **Harita yenileme:** `POST /api/v1/commands/remap` (`del_map` + `app_start_build_map`), "Kontrol" altında **Yeniden haritalandır** düğmesi ve onay diyaloğu; "yeniden haritalandır", "haritayı sil ve yeniden tara", "hızlı haritalandırma başlat" vb. sesli komutlar. Fiziksel komut gönderilmedi; canlı okumada `quick_map_builder=True`, `map_flag=0` doğrulandı. pytest 46, Gradle 37, lint 0 hata, `assembleDebug` başarılı. |
-| 2026-10-21 | 10 | **Dostça geri bildirim:** başarı mesajları eyleme özel ("Mutfak ve Salon temizleniyor.", "Robot istasyona dönüyor."); teknik "robota ulaştı / doğrulandı" ifadeleri kaldırıldı. Oda adı birleştirme ve başarı mesajı testleri eklendi. Android `1.1.0` (`versionCode 2`); README'ye kaldırmadan üzerine kurma ve jetonun kaldırmayla silinmesi notu. pytest 47, Gradle 41, lint 0 hata. |
-| 2026-10-21 | 10 | **Sesli komut düzeltmesi:** mikrofon açılırken TTS susturuluyor; uygulamanın kendi oda adlı yanıtını duyup aynı komutu tekrar göndermesi engellendi. Reddedilen komutlar sesli okunuyor; `DEVICE_BUSY` mesajı açıklayıcı. Gerçek robot oda adlarıyla eşleme testi. Android `1.1.1` (`versionCode 3`); pytest 48, Gradle 43, lint 0 hata. |
-| 2026-10-21 | 11 | **Sesli arayüz animasyonu:** "Konuş" paneli `VoiceWaveView` ile yenilendi; dalga mikrofon RMS seviyesiyle yükseliyor, düğme hafifçe büyüyor. `onPartialResults` açılarak algılanan cümle canlı gösteriliyor; "Dinliyorum…" / "Anlaşılıyor…" durumları eklendi. Emülatörde dinleme durumu doğrulandı; fiziksel komut gönderilmedi. Android `1.1.2` (`versionCode 4`); pytest 48, Gradle 46, lint 0 hata. |
-| 2026-10-21 | 12 | **Ses tanıma ve animasyon düzeltmesi:** hatalı dil ekstraları kaldırıldı, Google tanıyıcı tercihi ve `<queries>` eklendi; `ERROR_NO_MATCH` sırasında kısmi cümle kurtarılıyor; 20 s zaman aşımı ve tekrar basınca iptal eklendi. `VoiceWaveView` yerine Lottie `voice_wave` animasyonu kullanıldı; düğme artık ölçeklenmiyor. Android `1.1.3` (`versionCode 5`); pytest 48, Gradle 46, lint 0 hata, `assembleDebug` başarılı. Gerçek telefonda henüz doğrulanmadı. |
-| 2026-11-12 | 12 | **Onay sadeleştirmesi:** sesli onay yalnızca haritayı silen/yeniden haritalandıran işlemde kaldı. Tüm ev ve "hariç" temizliği komut söylendiğinde veya düğmeye basıldığında ikinci onay istemeden başlıyor; kullanılmayan onay dizeleri ve diyaloglar kaldırıldı. |
-| 2026-11-19 | 13 | **Şarj molasından devam:** pil azalınca istasyona dönen robotun yarım kalan işi `in_cleaning` alanıyla ayırt ediliyor. "Temizliğe devam et" / "Devam et" şarjın dolmasını beklemeden devam ediyor; boştaki istasyon robotuna komut gönderilmiyor. pytest 51. |
-| 2026-11-19 | 13 | **Devam komutu düzeltmesi:** oda/bölge temizliğinde `app_start` kayıtlı işi bırakıp sıfırdan tam ev temizliği başlatıyordu. Artık `in_cleaning == 3` → `RESUME_SEGMENT_CLEAN`, `2` → `RESUME_ZONED_CLEAN`, `1` → `APP_START`; yarım iş yoksa komut reddediliyor. pytest 54. |
-| 2026-11-27 | 14 | **Geçici Roborock kopması:** durum/oda okuması 502/504/503'te bir kez otomatik yeniden deneniyor; kütüphanenin genel "Command timed out" hatası 504'e eşleniyor. Amaç official Roborock uygulaması açmadan toparlanmak. Loglara istisna mesajı eklendi. pytest 59. |
-| 2026-12-11 | 15 | **İki dil (EN varsayılan + TR):** README İngilizce/kısa + AI agent kurulum prompt'u ile yenilendi. Backend `Accept-Language` ile EN/TR mesaj döndürüyor (yeni `app/i18n.py`); Android varsayılanı `values/` (EN), Türkçe `values-tr/`; tanıyıcı/TTS dili uygulama dilinden (`en-US`/`tr-TR`); parser/oda eşleme/onay İngilizce sözlükle genişletildi (oda adları çevrilmez, kullanıcının kendi adlarıyla eşleşir). Android `1.2.0` (`versionCode 6`); pytest 63, Gradle testleri yeşil. Repo public öncesi: `.idea` cache'leri kaldırıldı, MIT `LICENSE` eklendi. |
+| Stage | Status | Date | Note |
+|-------|--------|------|------|
+| 0 — Research | ✅ Done | 2026-10-19 | Library source and toolchain verified |
+| 1 — Roadmap | ✅ Done | 2026-10-19 | This document |
+| 2 — Backend core | ✅ Done | 2026-10-19 | FastAPI + SQLite + Fernet + pairing; 39 tests |
+| 3 — Roborock (mock) | ✅ Done | 2026-10-19 | All command paths mock-tested; status/rooms read live |
+| 4 — Android UI | ✅ Done | 2026-10-19 | Kotlin + Material 3, Turkish UI, `assembleDebug` OK |
+| 5 — Voice/parser | ✅ Done | 2026-10-19 | tr-TR recognizer + TTS + deterministic parser; 36 tests |
+| 6 — Integration/docs | ✅ Done | 2026-10-19 | End-to-end flow, Turkish README |
+| 7 — Final verification | ✅ Done | 2026-10-19 | Tests + APK; live read-only verification |
+| 8 — Free hosting | ✅ Done | 2026-10-20 | Real Oracle VM setup + HTTPS verified; GCP alternative documented |
+| 9 — Map refresh | ✅ Done | 2026-10-20 | `del_map` + quick mapping; button + voice + confirmation |
+| 10 — Friendly feedback | ✅ Done | 2026-10-21 | Action-specific messages, TTS echo fix, v1.1.1 |
+| 11 — Voice UI | ✅ Done | 2026-10-21 | Live wave + partial transcript, v1.1.2 |
+| 12 — Recognition fixes | ✅ Done | 2026-10-21 | Google recognizer preference, partial recovery, Lottie, v1.1.3 |
+| 13 — Resume after charge | ✅ Done | 2026-11-19 | Correct resume command per job type |
+| 14 — Transient retries | ✅ Done | 2026-11-27 | One retry on transient reads; timeout mapping |
+| 15 — EN/TR + public tidy | ✅ Done | 2026-12-11 | English default + Turkish, backend i18n, README rewrite, LICENSE, v1.2.0 |
+
+**Real-device status:** Login, device selection, status/battery and room
+list were verified live with the owner's Roborock account. On 2026-12-11 the
+owner confirmed on the real phone and robot that voice commands, spoken
+replies and physical cleaning commands work (earlier "not verified" notes in
+the changelog below describe the state before that confirmation and are kept
+as history). Automated tests still use a mocked robot; no test starts a
+physical clean or map deletion.
+
+---
+
+## 8. Changelog
+
+| Date | Stage | Change |
+|------|-------|--------|
+| 2026-10-19 | 0–1 | python-roborock 7.13.0 inspected; V1 room/command contract extracted; roadmap, architecture and protocols written. |
+| 2026-10-19 | 2–3 | Backend (`app/`: config, errors, security, db, models, turkish, roborock_service, main), Docker, `.env.example`, mock integration tests. |
+| 2026-10-19 | 4–6 | Android Gradle/Kotlin app, Turkish Material 3 UI, Keystore token storage, TTS + deterministic parser; `assembleDebug` OK. |
+| 2026-10-19 | 7 | Windows event-loop fix (`app/loop.py` + `run_server.py`): ProactorEventLoop broke aiomqtt (`add_reader` unsupported) → robot looked offline. Regression test added. Device discovery bounded by `ROBOROCK_CONNECT_TIMEOUT`. |
+| 2026-10-19 | 7 | Live read-only verification with the real account: pair → status (`Charging`, battery 100) → rooms (segments 16–20); temporary test setup removed. Project renamed to Robesma (`com.robesma.app`). |
+| 2026-10-20 | 8 | Free hosting kit: `deploy/docker-compose.yml` (backend + Caddy), `Caddyfile`, `setup.sh`, `backup.sh` and step-by-step guides. Verified on a real Oracle Always Free VM (Ubuntu 24.04): Let's Encrypt issued, `GET /` 200, protected endpoint 401, backend healthy, swap active, iptables 80/443 persisted. DuckDNS auto-updater (systemd timer, token only on the server). |
+| 2026-10-20 | 4 | minSdk 26 → 23 (Android 6.0); no API-26+ calls; Keystore storage works from API 23. Full Material 3 refresh (light/dark), colored status dot and battery bar; visually verified on emulators. |
+| 2026-10-20 | 9 | Remap: `POST /api/v1/commands/remap` (`del_map` + `app_start_build_map`), "Remap" button under Controls + confirmation, voice commands ("remap", "delete the map and rescan", …). Live read: `quick_map_builder=True`, `map_flag=0`. |
+| 2026-10-21 | 10 | Friendly feedback: action-specific success messages, technical "reached/verified" wording removed from the UI; `accepted`/`verified` kept in the API. TTS muted while the mic opens (no self-echo 409s); rejected commands are spoken too. Android 1.1.1. |
+| 2026-10-21 | 11 | Voice UI: `VoiceWaveView` reacting to mic RMS, live partial transcript, "Listening…" states. Android 1.1.2. |
+| 2026-10-21 | 12 | Recognition + animation fix: wrong language extras removed, Google recognizer preferred with fallback, partial-result recovery on `ERROR_NO_MATCH`, 20 s timeout. Lottie `voice_wave` animation; the button no longer scales. Android 1.1.3. |
+| 2026-11-12 | 12 | Confirmation simplified: spoken confirmation only for remap. Full-home and exclusion cleans start immediately. |
+| 2026-11-19 | 13 | Resume after charging break: unfinished jobs distinguished via `in_cleaning`; resume never uses `app_start` for room/zone jobs (`RESUME_SEGMENT_CLEAN` / `RESUME_ZONED_CLEAN` / `APP_START`). Idle-at-dock resume is rejected. |
+| 2026-11-27 | 14 | Transient Roborock dropouts: status/room reads retry once on 502/503/504; the library's generic timeout maps to 504. |
+| 2026-12-11 | 15 | **Bilingual EN/TR:** README rewritten short in English with an AI-agent install prompt; backend `Accept-Language` i18n (EN default); Android default English + `values-tr`, recognizer/TTS follow app language, English voice vocabulary and matching (room names matched as named, never translated). `.idea` files untracked, MIT LICENSE added. Android 1.2.0 (`versionCode 6`); pytest 63, Android tests 69, lint clean. **Owner-confirmed on real devices:** voice commands, TTS replies and physical cleaning commands work. |

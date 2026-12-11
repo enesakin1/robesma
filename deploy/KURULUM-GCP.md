@@ -1,29 +1,29 @@
-# Robesma - Sunucuya kurulum (Google Cloud e2-micro)
+# Robesma — Server setup (Google Cloud e2-micro)
 
-> **Not:** Bu, **alternatif** barındırma yoludur (~$3,65/ay; dış IP ücretli).
-> Kalıcı ücretsiz ($0) kurulum için [`KURULUM.md`](KURULUM.md) → Oracle Always Free.
+> **Note:** This is the **alternative** hosting path (~$3.65/month; the
+> external IP is billed). For the permanent free ($0) setup see
+> [`KURULUM.md`](KURULUM.md) → Oracle Cloud Always Free.
 
-Bu kılavuz, arka ucu **her zaman açık** bir Google Cloud sanal makinesine kurar.
-Evde bilgisayar açık olmasına gerek kalmaz; telefon uygulaması sunucuya HTTPS ile
-bağlanır.
+This guide installs the backend on an **always-on** Google Cloud VM. No
+computer at home needs to stay on; the phone app connects over HTTPS.
 
-- Süre: ~20 dakika (çoğu bekleme)
-- Ücret: **~$3,65/ay** — VM (e2-micro) ve 30 GB disk ücretsiz katmanda, ancak
-  **dış IPv4 adresi ücretsiz değil** ($0.005/saat). Ayrıntı ve **$0 alternatifleri**:
-  bölüm 10.
-- Gereken: Google hesabı, doğrulama için kart, ücretsiz
-  [DuckDNS](https://www.duckdns.org) hesabı
+- Time: ~20 minutes (mostly waiting)
+- Cost: **~$3.65/month** — the VM (e2-micro) and 30 GB disk are in the free
+  tier, but the **external IPv4 is not free** ($0.005/hour). Details and
+  **$0 alternatives**: section 10.
+- You need: a Google account, a card for verification, a free
+  [DuckDNS](https://www.duckdns.org) account
 
-> Teknik özet: `backend` konteyneri (FastAPI + python-roborock) dışarıya port
-> açmaz; yalnızca `caddy` konteyneri 80/443'ü dinler ve Let's Encrypt
-> sertifikasını otomatik alır. SQLite veritabanı (şifreli Roborock oturumu +
-> eşleştirme) Docker volume'unda kalıcıdır.
+> Technical summary: the `backend` container (FastAPI + python-roborock)
+> publishes no port; only `caddy` listens on 80/443 and obtains the Let's
+> Encrypt certificate automatically. The SQLite database (encrypted Roborock
+> session + pairing) lives on a persistent Docker volume.
 
 ---
 
-## 0. Hızlı yol (deneyimliyseniz)
+## 0. Fast path (if you know the ropes)
 
-VM hazır ve DuckDNS alan adı VM'in IP'sine bakıyorsa:
+If the VM exists and your DuckDNS name points at the VM's IP:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
@@ -32,39 +32,38 @@ cd ~/robesma && git remote set-url origin https://github.com/enesakin1/robesma.g
 sudo bash deploy/setup.sh
 ```
 
-Betik gerisini yapar. Aşağısı, hiç yapmadıysanız adım adım anlatımdır.
+The script does the rest. Below is the step-by-step version.
 
 ---
 
-## 1. Sanal makineyi oluştur
+## 1. Create the virtual machine
 
 [Google Cloud Console](https://console.cloud.google.com/) → **Compute Engine** →
 **VM instances** → **Create instance**.
 
-| Alan | Değer |
-|------|-------|
+| Field | Value |
+|---|---|
 | Name | `robesma` |
-| Region / Zone | `us-central1` / `us-central1-a` (ücretsiz katman bölgeleri: `us-west1`, `us-central1`, `us-east1`) |
-| Machine type | **e2-micro** (2 vCPU paylaşımlı, **1 GB RAM**) |
-| Boot disk → OS | **Ubuntu** → **Ubuntu 24.04 LTS** (Pro veya Minimal değil) |
+| Region / Zone | `us-central1` / `us-central1-a` (free-tier regions: `us-west1`, `us-central1`, `us-east1`) |
+| Machine type | **e2-micro** (2 shared vCPU, **1 GB RAM**) |
+| Boot disk → OS | **Ubuntu** → **Ubuntu 24.04 LTS** (not Pro or Minimal) |
 | Boot disk → Architecture | **x86/64** (AMD64) |
 | Boot disk → Type / Size | **Standard persistent disk** / **30 GB** |
 | Firewall | ☑ **Allow HTTP traffic** ☑ **Allow HTTPS traffic** |
 
-> **İşletim sistemi / mimari:** Ubuntu 24.04 LTS + **x86/64**. `e2-micro` yalnızca
-> x86 (AMD64) mimarisinde bulunur; ekranda Arm seçeneği çıkarsa **seçmeyin**
-> (ücretsiz katman kapsamında değildir). Ubuntu **Pro** veya **Minimal** imajına
-> gerek yok; düz Ubuntu 24.04 LTS en az sürtünmeli seçenektir. Docker imajı
-> `python:3.12-slim` üzerine kurulu olduğundan x86/64 ile birebir uyumludur.
+> **OS / architecture:** Ubuntu 24.04 LTS + **x86/64**. `e2-micro` exists
+> only on x86 (AMD64); if the console offers Arm, **do not pick it** (not in
+> the free tier). Plain Ubuntu 24.04 LTS has the least friction and matches
+> the Docker image's `python:3.12-slim` base.
 
-**Statik IP:** Rezerve edin ki adres sabit kalsın (DuckDNS güncellemesini
-beklemeniz gerekmez). Ücreti: VM'e bağlı olduğu sürece **$0.005/saat (~$3,65/ay)**;
-rezerve edip **hiçbir VM'e bağlamazsanız** $0.01/saat (~$7,30/ay) olur. VM'i
-silerken IP'yi de serbest bırakın (*VPC network → IP addresses → Release*).
+**Static IP:** Reserve one so the address stays fixed (no waiting for the
+DuckDNS updater). Cost: **$0.005/hour (~$3.65/month)** while attached to a
+VM; reserved but unattached it is $0.01/hour (~$7.30/month). When you delete
+the VM, release the IP too (*VPC network → IP addresses → Release*).
 
-İlk kullanımda **Compute Engine API**'yi etkinleştirmeniz istenebilir → *Enable*.
+On first use you may be asked to enable the **Compute Engine API** → *Enable*.
 
-> `gcloud` CLI tercih ederseniz:
+> Prefer the `gcloud` CLI?
 > ```bash
 > gcloud compute instances create robesma \
 >   --machine-type=e2-micro --zone=us-central1-a \
@@ -75,12 +74,13 @@ silerken IP'yi de serbest bırakın (*VPC network → IP addresses → Release*)
 
 ---
 
-## 2. Güvenlik duvarını kontrol et
+## 2. Check the firewall
 
-"Allow HTTP/HTTPS" işaretlendi ise `default-allow-http` / `default-allow-https`
-kuralları **0.0.0.0/0 → tcp:80,443** için oluşur; bu yeterlidir.
+If "Allow HTTP/HTTPS" was ticked, the `default-allow-http` /
+`default-allow-https` rules exist for **0.0.0.0/0 → tcp:80,443**; that is
+enough.
 
-Kontrol: **VPC network → Firewall** listesinde bu iki kuralı görün. Yoksa
+Check: **VPC network → Firewall** should list both rules. Otherwise
 **Create firewall rule**:
 
 - Direction: **Ingress**, Targets: **All instances**, Source: `0.0.0.0/0`
@@ -92,84 +92,86 @@ Kontrol: **VPC network → Firewall** listesinde bu iki kuralı görün. Yoksa
 >   --allow tcp:80,tcp:443 --source-ranges 0.0.0.0/0
 > ```
 
-SSH (22) zaten GCP tarafından yönetilir; ayrıca açmanız gerekmez.
+SSH (22) is managed by GCP already; you do not need to open it.
 
 ---
 
-## 3. Ücretsiz alan adı (DuckDNS)
+## 3. Free domain (DuckDNS)
 
-Let's Encrypt **IP adresine sertifika vermez**, alan adı gerekir. DuckDNS ücretsizdir:
+Let's Encrypt does **not** issue certificates for bare IP addresses; you
+need a name. DuckDNS is free:
 
-1. https://www.duckdns.org → GitHub/Google ile giriş
-2. `robesma` gibi bir alt alan adı ekleyin (ör. `robesma.duckdns.org`)
-3. Sayfadaki **token**'ı kopyalayın (kurulum betiği soracak)
-4. `current ip` alanını VM'in statik IP'si yapın (veya boş bırakın; betik
-   5 dakikada bir otomatik günceller)
+1. https://www.duckdns.org → sign in with GitHub/Google
+2. Add a subdomain such as `robesma` (e.g. `robesma.duckdns.org`)
+3. Copy the **token** on the page (the setup script will ask)
+4. Set `current ip` to the VM's static IP (or leave it blank; the script
+   updates it every 5 minutes)
 
 ---
 
-## 4. Sunucuya bağlan ve projeyi indir
+## 4. Connect and download the project
 
-Console → **VM instances** → `robesma` satırında **SSH** → tarayıcıda terminal açılır.
+Console → **VM instances** → **SSH** on the `robesma` row → a terminal opens
+in the browser.
 
-> Tarayıcı terminalinde yapıştırmak için sağ üstteki **pano (clipboard)** düğmesini
-> kullanın; `Ctrl+V` çalışmayabilir.
+> In the browser terminal, use the **clipboard** button at the top right to
+> paste; `Ctrl+V` may not work.
 
-Depo **özel (private)** olduğu için salt-okunur bir GitHub jetonu gerekir:
+Because the repo is **private**, you need a read-only GitHub token:
 
 1. GitHub → *Settings* → *Developer settings* → *Personal access tokens* →
    **Fine-grained tokens** → *Generate new token*
 2. Repository access: **Only select repositories** → `robesma`
 3. Permissions → **Contents: Read-only**
-4. Oluşturup jetonu kopyalayın (bir kez gösterilir)
+4. Create it and copy the token (shown once)
 
-Sunucuda:
+On the server:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y git
 
-git clone https://<JETON>@github.com/enesakin1/robesma.git ~/robesma
+git clone https://<TOKEN>@github.com/enesakin1/robesma.git ~/robesma
 cd ~/robesma
 
-# Jetonu .git/config icinden temizle (onemli!):
+# Remove the token from .git/config (important!):
 git remote set-url origin https://github.com/enesakin1/robesma.git
 ```
 
-> Daha temiz alternatif (jeton yerine SSH deploy key): `ssh-keygen -t ed25519 -N "" -f ~/.ssh/robesma`
-> ile anahtar üretin, `~/.ssh/robesma.pub` içeriğini GitHub'da
-> *Settings → Deploy keys → Add deploy key* (read-only) olarak ekleyin ve
-> `~/.ssh/config` içine `Host github-robesma` / `HostName github.com` /
-> `User git` / `IdentityFile ~/.ssh/robesma` yazıp uzak adresi
-> `github-robesma:enesakin1/robesma.git` yapın.
+> Cleaner alternative (SSH deploy key instead of a token):
+> `ssh-keygen -t ed25519 -N "" -f ~/.ssh/robesma`, add `~/.ssh/robesma.pub`
+> under GitHub *Settings → Deploy keys → Add deploy key* (read-only), put
+> `Host github-robesma` / `HostName github.com` / `User git` /
+> `IdentityFile ~/.ssh/robesma` in `~/.ssh/config`, and use
+> `github-robesma:enesakin1/robesma.git` as the remote.
 
 ---
 
-## 5. Kurulumu çalıştır
+## 5. Run the installer
 
 ```bash
 sudo bash ~/robesma/deploy/setup.sh
 ```
 
-Betik sırayla:
+The script, in order:
 
-1. 1 GB **swap** ekler (1 GB RAM için güvenlik ağı)
-2. **Docker** + compose kurar
-3. **`deploy/.env`** üretir (Fernet anahtarı + güçlü eşleştirme kodu) — sorular:
-   - Alan adı: `robesma.duckdns.org`
-   - E-posta: Let's Encrypt bildirimleri için
+1. Adds 1 GB of **swap** (a safety net for 1 GB RAM)
+2. Installs **Docker** + compose
+3. Generates **`deploy/.env`** (Fernet key + strong pairing code) — it asks:
+   - Domain: `robesma.duckdns.org`
+   - Email: for Let's Encrypt notices
    - DuckDNS token
-4. DuckDNS güncelleyicisini zamanlar (5 dakikada bir)
-5. **ufw**: yalnızca 22, 80, 443
-6. İmajı derler, `backend` + `caddy` servislerini başlatır
-7. HTTPS'i doğrular ve özet yazar:
+4. Schedules the DuckDNS updater (every 5 minutes)
+5. **ufw**: only 22, 80, 443
+6. Builds the image and starts the `backend` + `caddy` services
+7. Verifies HTTPS and prints a summary:
 
 ```
- Sunucu adresi  : https://robesma.duckdns.org
- Eslestirme kodu: <uzun rastgele kod>
+ Server address : https://robesma.duckdns.org
+ Pairing code   : <long random code>
 ```
 
-İlk kurulum 3–6 dakika sürebilir (imaj derleme). Sorun olursa:
+The first install takes 3–6 minutes (image build). If something fails:
 
 ```bash
 cd ~/robesma/deploy
@@ -180,155 +182,161 @@ sudo docker compose logs --tail=50 backend
 
 ---
 
-## 6. Doğrula
+## 6. Verify
 
-Telefonun tarayıcısından (mobil veri dahil) açın:
+Open this in your phone's browser (mobile data included):
 
 ```
 https://robesma.duckdns.org/
 ```
 
-Beklenen yanıt:
+Expected response:
 
 ```json
 {"ok":true,"service":"robesma","version":"1.0.0"}
 ```
 
-Yanıt gelmiyorsa bölüm 9'a bakın.
+If nothing comes back, see section 9.
 
 ---
 
-## 7. Telefonu eşleştir
+## 7. Pair the phone
 
-1. Uygulamayı açın (yeniden kurduysanız "Başla")
-2. **Sunucu adresi**: `https://robesma.duckdns.org`
-3. **Eşleştirme kodu**: kurulum çıktısındaki kod
+1. Open the app (tap "Start" if you reinstalled it)
+2. **Server address**: `https://robesma.duckdns.org`
+3. **Pairing code**: the code from the setup output
 
-Sonra:
+Later, if needed:
 
 ```bash
 sudo grep PAIRING_CODE ~/robesma/deploy/.env
 ```
 
-Kod yalnızca **ilk eşleştirmede** kullanılır ve sunucuda yalnızca jetonun
-SHA-256 özeti tutulur. Kodu kimseyle paylaşmayın.
+The code is used only for the **first pairing**, and the server stores only
+the token's SHA-256 hash. Do not share the code with anyone.
 
 ---
 
-## 8. Günlük kullanım: güncelleme, yedek, log
+## 8. Day-to-day: updates, backups, logs
 
-**Güncelleme** (GitHub'a yeni sürüm geldiğinde):
+**Update** (when a new version lands on GitHub):
 
 ```bash
 cd ~/robesma
-git pull https://<JETON>@github.com/enesakin1/robesma.git main
+git pull https://<TOKEN>@github.com/enesakin1/robesma.git main
 cd deploy && sudo docker compose up -d --build
 ```
 
-**Yedek** (şifreli Roborock oturumu + eşleştirme):
+**Backup** (encrypted Roborock session + pairing):
 
 ```bash
 sudo bash ~/robesma/deploy/backup.sh
-# deploy/backups/robesma-<tarih>.db.gz  -> bilgisayarınıza indirin
+# deploy/backups/robesma-<date>.db.gz  -> download it to your computer
 ```
 
-Yedeği geri yüklemek için: servisi durdurun, `.gz`'i açıp volume'a yazın
-(`docker compose cp`), servisi başlatın. **Aynı `APP_ENCRYPTION_KEY`** olmadan
-dosya çözülemez — `.env`'i de güvenli bir yerde saklayın.
+To restore: stop the service, unpack the `.gz` into the volume
+(`docker compose cp`), start the service. Without the **same
+`APP_ENCRYPTION_KEY`** the file cannot be decrypted — keep `.env` somewhere
+safe too.
 
-**Log:**
+**Logs:**
 
 ```bash
 cd ~/robesma/deploy
-sudo docker compose logs -f backend     # uygulama (sır basılmaz)
-sudo docker compose logs -f caddy       # sertifika / TLS
+sudo docker compose logs -f backend     # app (no secrets printed)
+sudo docker compose logs -f caddy       # certificate / TLS
 sudo docker compose restart backend
 ```
 
 ---
 
-## 9. Sorun giderme
+## 9. Troubleshooting
 
-| Belirti | Neden / çözüm |
-|---------|----------------|
-| Tarayıcıda site açılmıyor, `curl` zaman aşımı | GCP firewall'da tcp:80/443 kapalı (bölüm 2) veya statik IP değişmiş |
-| `dig +short robesma.duckdns.org` VM IP'sini vermiyor | DuckDNS güncellemesi: `sudo /usr/local/bin/duckdns-update` ve `systemctl status duckdns-update.timer` |
-| Caddy logunda "obtain certificate" hatası | Port 80 kapalı veya alan adı başka IP'ye bakıyor. DNS yayılımı 1–5 dk sürebilir |
-| `502 Bad Gateway` | `backend` ayakta değil: `sudo docker compose ps` + `logs backend`. Genelde `.env` eksik/bozuk |
-| `bind: address already in use` | 80/443 başka serviste: `sudo ss -tlnp \| grep -E ':80\|:443'` |
-| Uygulama "Sunucuya ulaşılamıyor" | Önce telefonda `https://<alan adı>/` açın. Açılıyorsa adresi uygulamada tam yazdığınızdan emin olun (`https://`, sonda `/` yok) |
-| Uygulama "Sunucu zamanında yanıt vermedi" | Robot çevrimdışı/bulut yavaş; barındırma değil (README bölüm 11) |
-| `429` / "çok fazla istek" | Hız sınırı çalışıyor; 15 dakika bekleyin |
-| Derleme sırasında bellek hatası | `free -h` ile swap'ı kontrol edin; `sudo swapon /swapfile`, sonra tekrar |
-| Disk doldu | `df -h`, `sudo docker system prune -f` (yedekler klasörünü kontrol edin) |
-| Saat kayması (TLS hatası) | `timedatectl` — `System clock synchronized: yes` olmalı |
-
----
-
-## 10. Maliyet ve ücretsiz katman
-
-| Kalem | Ücretsiz katman | Not |
-|-------|-----------------|-----|
-| e2-micro VM | 1 adet / ay | `us-west1`, `us-central1`, `us-east1` |
-| Disk | 30 GB standart | Daha büyük seçmeyin |
-| **Dış IPv4 (statik)** | **❌ Yalnızca 1 saat/ay** | VM'e bağlıyken **$0.005/saat ≈ $3,65/ay**; bağlı değilken $0.01/saat ≈ $7,30/ay |
-| Çıkış trafiği | Ayda ~1 GB (Kuzey Amerika) | Uygulama açıkken 20 sn'de bir durum sorgusu; normal kullanımda sınırın altında kalır |
-
-**Toplam: ~$3,65–4/ay.** Ücretsiz katman VM'i ve diski karşılar; **dış IP'yi
-karşılamaz** (Google 2024'ten beri kullanımdaki dış IPv4'ü de ücretlendiriyor).
-
-### Gerçekten $0 isteyenler için alternatifler
-
-| Seçenek | Aylık | Artı / eksi |
-|---------|-------|-------------|
-| **Oracle Cloud Always Free** | **$0** | Genel IP **dahil** (Always Free'de ücretsiz), 10 TB/ay çıkış. Eksi: AMD micro 1/8 OCPU + 1 GB RAM; Arm kotası sık dolu; Oracle boşta duran Always Free makinesini geri alabiliyor |
-| Fly.io | ~$2–2,5 | Kurulum en kolay, sunucu bakımı yok; ücretsiz değil |
-| Evdeki bilgisayar | $0 | Bilgisayar açık olmalı; uzaktan erişim yok |
-
-> Oracle'a geçmek isterseniz `deploy/` kiti (Docker + Caddy + DuckDNS) aynen
-> çalışır; yalnızca VM oluşturma ve güvenlik duvarı adımları değişir (Oracle
-> Ubuntu imajlarında `iptables` kuralları 80/443'ü ayrıca kapatır).
-
-**Bütçe uyarısı kurun** (tek seferlik, 1 dakika): *Billing → Budgets & alerts →
-Create budget* → Amount: `$5` → %50/%90/%100 uyarıları. Beklenen fatura ~$3,65/ay
-(dış IP); bu uyarı sürprizleri önler. VM'i silerseniz **IP'yi de bırakın**, yoksa
-boşta duran IP için ~$7,30/ay yazılır.
-
-> Kotlar ve ücretsiz katman koşulları Google tarafından değiştirilebilir.
-> Kurulumdan sonra **Billing → Reports** ekranından birkaç gün kontrol edin.
+| Symptom | Cause / fix |
+|---------|-------------|
+| Site does not open in the browser, `curl` times out | tcp:80/443 blocked in the GCP firewall (section 2) or the static IP changed |
+| `dig +short robesma.duckdns.org` does not return the VM IP | DuckDNS update: `sudo /usr/local/bin/duckdns-update` and `systemctl status duckdns-update.timer` |
+| Caddy log shows an "obtain certificate" error | Port 80 blocked or the domain points at another IP. DNS propagation can take 1–5 minutes |
+| `502 Bad Gateway` | `backend` is down: `sudo docker compose ps` + `logs backend`. Usually `.env` is missing/broken |
+| `bind: address already in use` | 80/443 taken by another service: `sudo ss -tlnp \| grep -E ':80\|:443'` |
+| App says "Cannot reach the server" | First open `https://<domain>/` on the phone. If it opens, double-check the address in the app (`https://`, no trailing `/`) |
+| App says "The server did not reply in time" | Robot offline/cloud slow; not hosting (README troubleshooting) |
+| `429` / "too many requests" | Rate limiting works; wait 15 minutes |
+| Memory error while building | Check swap with `free -h`; `sudo swapon /swapfile`, then retry |
+| Disk full | `df -h`, `sudo docker system prune -f` (check the backups folder) |
+| Clock skew (TLS error) | `timedatectl` — `System clock synchronized: yes` is required |
 
 ---
 
-## 11. Güvenlik notları
+## 10. Cost and the free tier
 
-- Dışarıya açık portlar: **22 (SSH), 80, 443**. `backend` portu (8080) dışarıya
-  **kapalıdır**; yalnızca Docker ağından Caddy erişir.
-- TLS Let's Encrypt ile sonlanır; uygulama yanıtlarına `Strict-Transport-Security`
-  ekler. Android sürümü cleartext trafiği reddeder.
-- `deploy/.env` → `chmod 600`. İçinde Fernet anahtarı ve eşleştirme kodu var.
-  **Asla commit etmeyin**, yedeğini şifreli bir yerde tutun.
-- Roborock oturumu diskte Fernet ile şifreli; parolanız hiç saklanmaz.
-- Telefon jetonu sunucuda yalnızca SHA-256 özetiyle tutulur; her istekte
-  `Authorization: Bearer` ile doğrulanır. İstek hızı IP başına sınırlıdır
-  (Caddy gerçek istemci IP'sini iletir; istemcinin uydurduğu
-  `X-Forwarded-For` yok sayılır).
-- Eşleştirme yalnızca ilk kurulumda çalışır. Telefon değiştirirseniz
-  `ALLOW_ADDITIONAL_PAIRING=true` yapıp yeniden başlatın, eşleştirin, sonra
-  tekrar `false` yapın.
-- Sunucuya yalnızca siz SSH ile bağlanın; parola ile giriş kapalıdır (GCP varsayılanı).
+| Item | Free tier | Note |
+|------|-----------|------|
+| e2-micro VM | 1 per month | `us-west1`, `us-central1`, `us-east1` |
+| Disk | 30 GB standard | Do not pick a larger disk |
+| **External IPv4 (static)** | **❌ Only 1 hour/month** | **$0.005/hour ≈ $3.65/month** while attached; $0.01/hour ≈ $7.30/month while unattached |
+| Egress traffic | ~1 GB/month (North America) | The app polls status every 20 s while open; normal use stays under the limit |
+
+**Total: ~$3.65–4/month.** The free tier covers the VM and disk but **not
+the external IP** (Google has billed in-use external IPv4 addresses since
+2024).
+
+### Alternatives if you really want $0
+
+| Option | Monthly | Pros / cons |
+|--------|---------|-------------|
+| **Oracle Cloud Always Free** | **$0** | Public IP **included**, 10 TB/month egress. Cons: AMD micro is 1/8 OCPU + 1 GB RAM; Arm capacity is often full; Oracle may reclaim idle Always Free machines |
+| Fly.io | ~$2–2.5 | Easiest setup, no server maintenance; not free |
+| A computer at home | $0 | Must stay on; no remote access |
+
+> The `deploy/` kit (Docker + Caddy + DuckDNS) works unchanged on Oracle;
+> only the VM creation and firewall steps differ (Oracle Ubuntu images also
+> block 80/443 via `iptables`).
+
+**Set a budget alert** (one time, 1 minute): *Billing → Budgets & alerts →
+Create budget* → Amount: `$5` → alerts at 50%/90%/100%. Expected bill is
+~$3.65/month (external IP); this prevents surprises. If you delete the VM,
+**release the IP too**, otherwise an idle reserved IP costs ~$7.30/month.
+
+> Quotas and free-tier terms can change. After setup, check
+> **Billing → Reports** for a few days.
 
 ---
 
-## 12. Doğrulama durumu (dürüst not)
+## 11. Security notes
 
-Bu dağıtım kiti **yazıldı ve gözden geçirildi**, ancak bu geliştirme ortamında
-gerçek bir GCP VM'inde **çalıştırılmadı** (burada Docker/GCP hesabı yok). Yani:
+- Ports open to the internet: **22 (SSH), 80, 443**. The `backend` port
+  (8080) is **closed** externally; only Caddy reaches it over the Docker
+  network.
+- TLS terminates at Let's Encrypt; app responses carry
+  `Strict-Transport-Security`. The Android build rejects cleartext traffic.
+- `deploy/.env` → `chmod 600`. It contains the Fernet key and pairing code.
+  **Never commit it**; keep any backup encrypted.
+- The Roborock session is Fernet-encrypted at rest; your password is never
+  stored.
+- Phone tokens are stored on the server only as SHA-256 hashes; every
+  request is verified with `Authorization: Bearer`. Request rate is limited
+  per IP (Caddy forwards the real client IP; a client-supplied
+  `X-Forwarded-For` is ignored).
+- Pairing works only on first setup. To switch phones: set
+  `ALLOW_ADDITIONAL_PAIRING=true`, restart, pair, then set it back to
+  `false`.
+- Connect to the server by SSH only; password login is disabled (GCP
+  default).
 
-- ✅ Docker imajı ve `docker compose` yapılandırması projedeki dosyalarla uyumlu
-- ✅ Caddy yapılandırması ve `X-Forwarded-For` davranışı kodla eşleşiyor
-- ✅ Betiklerin sözdizimi kontrol edildi
-- ❓ Gerçek VM'de ilk kurulum süresi, Let's Encrypt sertifika akışı ve
-  GCP ücretsiz katman faturalandırması **sizin ortamınızda** doğrulanmalı
+---
 
-Kurulumda bir adım takılırsa `sudo docker compose logs` çıktısını paylaşın;
-birlikte çözeriz.
+## 12. Verification status (honest note)
+
+This deployment kit was **written and reviewed**, but it was not run on a
+real GCP VM in this development environment (no Docker/GCP account here).
+So:
+
+- ✅ Docker image and `docker compose` configuration match the project files
+- ✅ Caddy configuration and `X-Forwarded-For` behavior match the code
+- ✅ Script syntax was checked
+- ❓ First-install timing on a real VM, the Let's Encrypt certificate flow
+  and GCP free-tier billing must be confirmed **in your environment**
+
+If a step stalls during setup, share the `sudo docker compose logs` output
+and we will fix it together.

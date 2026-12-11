@@ -1,8 +1,8 @@
-# Robesma - Caddy yapilandirmasi
+# Robesma - Caddy configuration
 #
-# DOMAIN ve ACME_EMAIL docker-compose.yml uzerinden ortam degiskeni olarak gelir.
-# Caddy, alan adi icin Let's Encrypt sertifikasini kendisi alir ve yeniler
-# (80/443 portlari internete acik olmali).
+# DOMAIN and ACME_EMAIL come in as environment variables via docker-compose.yml.
+# Caddy obtains and renews the Let's Encrypt certificate for the domain itself
+# (ports 80/443 must be reachable from the internet).
 
 {
 	email {$ACME_EMAIL}
@@ -12,8 +12,8 @@
 	encode zstd gzip
 
 	reverse_proxy backend:8080 {
-		# Istemcinin gonderdigi X-Forwarded-For'u YOK SAY: yalnizca gercek
-		# istemci IP'sini ilet. Aksi halde hiz siniri sahte IP ile atlatilabilir.
+		# IGNORE the X-Forwarded-For sent by the client: forward only the real
+		# client IP. Otherwise the rate limiter could be bypassed with a spoofed IP.
 		header_up X-Forwarded-For {remote_host}
 	}
 

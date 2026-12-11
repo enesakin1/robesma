@@ -18,7 +18,7 @@ sealed interface VoiceCommand {
     data class CleanRooms(val rooms: List<Room>) : VoiceCommand
 
     /**
-     * "Oturma odası hariç tüm odaları temizle" style request.
+     * "Clean all rooms except the living room" style request.
      *
      * [rooms] is the already-computed complement that will be sent to
      * `clean-rooms`; [excluded] is kept only for the spoken confirmation so the

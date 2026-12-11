@@ -28,7 +28,7 @@ object VoiceConfirmation {
         val cancel = vocab.cancelWords.any { it in words } ||
             vocab.cancelPhrases.any { text.contains(it) }
 
-        // Cancellation wins when both are heard ("evet, hayır" / "yes, no"):
+        // Cancellation wins when both are heard ("yes, no"):
         // doing nothing is always safer than starting a cleaning/remapping command.
         return when {
             cancel -> Answer.CANCEL
@@ -49,8 +49,8 @@ object VoiceConfirmation {
             "evet", "tamam", "tamamdir", "onay", "onayla", "onayliyorum",
             "basla", "baslat", "olur", "kabul", "okey", "ok",
         ),
-        // Only explicit assent belongs here. Action phrases such as "haritayı
-        // yenile" must not confirm an unrelated pending cleaning request.
+        // Only explicit assent belongs here. Action phrases such as "remap"
+        // must not confirm an unrelated pending cleaning request.
         confirmPhrases = listOf("onay veriyorum"),
         cancelWords = setOf(
             "hayir", "iptal", "vazgec", "vazgectim", "yapma", "baslama",

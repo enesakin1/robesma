@@ -13,7 +13,7 @@ data/
 research/
 tools/
 deploy/backups/
-# Yerel SSH anahtarlari: asla commit edilmemeli
+# Local SSH keys: never commit
 deploy/ssh/
 android/.gradle/
 android/.idea/

@@ -1,12 +1,12 @@
-# Robesma - tek makine (Google Cloud e2-micro) kurulumu
+# Robesma - single-machine setup (Oracle Always Free / Google Cloud e2-micro)
 #
-#   backend  : FastAPI + python-roborock. DISARIYA PORT ACMAZ; yalnizca
-#              compose agi uzerinden Caddy erisir.
-#   caddy    : 80/443'u dinler, Let's Encrypt sertifikasini otomatik alir
-#              ve TLS'i sonlandirir.
+#   backend  : FastAPI + python-roborock. Publishes NO port; only Caddy
+#              reaches it over the compose network.
+#   caddy    : listens on 80/443, obtains the Let's Encrypt certificate
+#              automatically and terminates TLS.
 #
-# Gizli degerler deploy/.env dosyasindan okunur (setup.sh uretir, chmod 600).
-# Not: caddy servisine sadece DOMAIN ve ACME_EMAIL verilir; sirlar ona gitmez.
+# Secret values are read from deploy/.env (created by setup.sh, chmod 600).
+# Note: caddy receives only DOMAIN and ACME_EMAIL; secrets never reach it.
 
 name: robesma
 
@@ -19,7 +19,7 @@ services:
     env_file:
       - .env
     environment:
-      # Konteyner icindeki kalici birim (asagidaki robesma_data).
+      # Persistent volume inside the container (robesma_data below).
       DATABASE_PATH: /data/robesma.db
       APP_ENV: production
     volumes:
@@ -42,7 +42,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      DOMAIN: ${DOMAIN:?deploy/.env icinde DOMAIN tanimli olmali}
+      DOMAIN: ${DOMAIN:?DOMAIN must be set in deploy/.env}
       ACME_EMAIL: ${ACME_EMAIL:?deploy/.env icinde ACME_EMAIL tanimli olmali}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -55,8 +55,8 @@ services:
         max-file: "3"
 
 volumes:
-  # SQLite veritabani + sifreli Roborock oturumu. Silinirse yeniden giris
-  # (e-posta kodu) ve yeniden eslestirme gerekir.
+  # SQLite database + encrypted Roborock session. If deleted, you must sign in again
+  # (email code) and pair the phone again.
   robesma_data:
   caddy_data:
   caddy_config:

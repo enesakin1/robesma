@@ -35,10 +35,10 @@
         <item name="android:colorAccent">@color/md_primary</item>
     </style>
 
-    <!-- API 27+ gezinme cubugu renkleri values-v27 icinde eklenir. -->
+    <!-- API 27+ navigation bar colors are added in values-v27. -->
     <style name="Theme.Robesma" parent="Theme.Robesma.Base" />
 
-    <!-- Dolu (birincil) düğme -->
+    <!-- Filled (primary) button -->
     <style name="Widget.Robesma.Button.Primary" parent="Widget.Material3.Button">
         <item name="android:minHeight">58dp</item>
         <item name="android:textSize">17sp</item>
@@ -52,7 +52,7 @@
         <item name="iconGravity">textStart</item>
     </style>
 
-    <!-- Tonlu düğme -->
+    <!-- Tonal button -->
     <style name="Widget.Robesma.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
         <item name="android:minHeight">58dp</item>
         <item name="android:textSize">16sp</item>
@@ -66,7 +66,7 @@
         <item name="iconGravity">textStart</item>
     </style>
 
-    <!-- Çerçeveli düğme -->
+    <!-- Outlined button -->
     <style name="Widget.Robesma.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:minHeight">58dp</item>
         <item name="android:textSize">16sp</item>
@@ -81,7 +81,7 @@
         <item name="iconGravity">textStart</item>
     </style>
 
-    <!-- Tehlikeli işlem (durdur) -->
+    <!-- Destructive action (stop) -->
     <style name="Widget.Robesma.Button.Danger" parent="Widget.Robesma.Button.Tonal">
         <item name="backgroundTint">?attr/colorErrorContainer</item>
         <item name="android:textColor">?attr/colorOnErrorContainer</item>
@@ -89,7 +89,7 @@
         <item name="rippleColor">?attr/colorError</item>
     </style>
 
-    <!-- Metin düğmesi -->
+    <!-- Text button -->
     <style name="Widget.Robesma.Button.Text" parent="Widget.Material3.Button.TextButton">
         <item name="android:minHeight">48dp</item>
         <item name="android:textSize">15sp</item>
@@ -102,7 +102,7 @@
         <item name="iconGravity">textStart</item>
     </style>
 
-    <!-- Büyük "Konuş" düğmesi -->
+    <!-- Big "Speak" button -->
     <style name="Widget.Robesma.MicButton" parent="Widget.Robesma.Button.Primary">
         <item name="android:minHeight">84dp</item>
         <item name="android:textSize">26sp</item>
@@ -111,7 +111,7 @@
         <item name="iconPadding">12dp</item>
     </style>
 
-    <!-- Oda düğmesi -->
+    <!-- Room button -->
     <style name="Widget.Robesma.RoomButton" parent="Widget.Material3.Button.TonalButton">
         <item name="android:minHeight">66dp</item>
         <item name="android:textSize">15sp</item>
