@@ -1,5 +1,7 @@
 package com.robesma.app.voice
 
+import com.robesma.app.AppLanguage
+
 /**
  * Parses the short spoken answer to a confirmation question.
  *
@@ -11,18 +13,23 @@ object VoiceConfirmation {
 
     enum class Answer { CONFIRM, CANCEL }
 
-    fun parse(transcript: String): Answer? {
-        val text = TextNormalizer.normalize(transcript)
+    fun parse(
+        transcript: String,
+        language: String = AppLanguage.TURKISH,
+    ): Answer? {
+        val lang = AppLanguage.normalize(language)
+        val text = TextNormalizer.normalize(transcript, lang)
         if (text.isBlank()) return null
 
+        val vocab = if (AppLanguage.isTurkish(lang)) TR else EN
         val words = text.split(' ').filter { it.isNotBlank() }.toSet()
-        val confirm = CONFIRM_WORDS.any { it in words } ||
-            CONFIRM_PHRASES.any { text.contains(it) }
-        val cancel = CANCEL_WORDS.any { it in words } ||
-            CANCEL_PHRASES.any { text.contains(it) }
+        val confirm = vocab.confirmWords.any { it in words } ||
+            vocab.confirmPhrases.any { text.contains(it) }
+        val cancel = vocab.cancelWords.any { it in words } ||
+            vocab.cancelPhrases.any { text.contains(it) }
 
-        // Cancellation wins when both are heard ("evet, hayır"): doing nothing
-        // is always safer than starting a cleaning/remapping command.
+        // Cancellation wins when both are heard ("evet, hayır" / "yes, no"):
+        // doing nothing is always safer than starting a cleaning/remapping command.
         return when {
             cancel -> Answer.CANCEL
             confirm -> Answer.CONFIRM
@@ -30,49 +37,38 @@ object VoiceConfirmation {
         }
     }
 
-    private val CONFIRM_WORDS = setOf(
-        "evet",
-        "tamam",
-        "tamamdir",
-        "onay",
-        "onayla",
-        "onayliyorum",
-        "basla",
-        "baslat",
-        "olur",
-        "kabul",
-        "okey",
-        "ok",
+    private data class Vocab(
+        val confirmWords: Set<String>,
+        val confirmPhrases: List<String>,
+        val cancelWords: Set<String>,
+        val cancelPhrases: List<String>,
     )
 
-    // Only explicit assent belongs here. Action phrases such as "haritayı
-    // yenile" must not confirm an unrelated pending cleaning request.
-    private val CONFIRM_PHRASES = listOf(
-        "onay veriyorum",
+    private val TR = Vocab(
+        confirmWords = setOf(
+            "evet", "tamam", "tamamdir", "onay", "onayla", "onayliyorum",
+            "basla", "baslat", "olur", "kabul", "okey", "ok",
+        ),
+        // Only explicit assent belongs here. Action phrases such as "haritayı
+        // yenile" must not confirm an unrelated pending cleaning request.
+        confirmPhrases = listOf("onay veriyorum"),
+        cancelWords = setOf(
+            "hayir", "iptal", "vazgec", "vazgectim", "yapma", "baslama",
+            "olmaz", "istemiyorum", "etmiyorum", "vermiyorum", "onaylamiyorum",
+            "degil", "yok", "dur", "bekle",
+        ),
+        cancelPhrases = listOf("iptal et", "vazgec", "temizleme", "baslatma"),
     )
 
-    private val CANCEL_WORDS = setOf(
-        "hayir",
-        "iptal",
-        "vazgec",
-        "vazgectim",
-        "yapma",
-        "baslama",
-        "olmaz",
-        "istemiyorum",
-        "etmiyorum",
-        "vermiyorum",
-        "onaylamiyorum",
-        "degil",
-        "yok",
-        "dur",
-        "bekle",
-    )
-
-    private val CANCEL_PHRASES = listOf(
-        "iptal et",
-        "vazgec",
-        "temizleme",
-        "baslatma",
+    private val EN = Vocab(
+        confirmWords = setOf(
+            "yes", "okay", "ok", "sure", "confirm", "confirmed",
+            "go", "start", "begin", "do",
+        ),
+        confirmPhrases = listOf("go ahead", "do it", "please do"),
+        cancelWords = setOf(
+            "no", "cancel", "dont", "not", "never", "stop", "wait",
+        ),
+        cancelPhrases = listOf("never mind", "do not", "dont do it"),
     )
 }

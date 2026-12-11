@@ -1,6 +1,8 @@
-"""Turkish labels and state-family helpers for robot telemetry."""
+"""Labels and state-family helpers for robot telemetry (EN default, TR supported)."""
 
 from __future__ import annotations
+
+from .i18n import get_language
 
 STATE_NAMES: dict[int, str] = {
     0: "unknown",
@@ -94,6 +96,52 @@ STATE_TEXTS: dict[int, str] = {
     6310: "İstasyona dönüyor",
 }
 
+STATE_TEXTS_EN: dict[int, str] = {
+    0: "Status unknown",
+    1: "Getting ready to clean",
+    2: "Left the charger",
+    3: "Idle",
+    4: "Remote control on",
+    5: "Cleaning",
+    6: "Returning to the dock",
+    7: "Manual mode",
+    8: "Charging",
+    9: "Charging problem",
+    10: "Cleaning paused",
+    11: "Spot cleaning",
+    12: "Error",
+    13: "Shutting down",
+    14: "Updating",
+    15: "Docking",
+    16: "Going to target",
+    17: "Zone cleaning",
+    18: "Room cleaning",
+    22: "Emptying the dust bin",
+    23: "Washing the mop",
+    25: "Washing the mop",
+    26: "Going to wash the mop",
+    28: "In a video call",
+    29: "Building a map",
+    30: "Fun mode",
+    32: "Patrolling",
+    33: "Attaching the mop",
+    34: "Detaching the mop",
+    100: "Charge complete",
+    101: "Offline",
+    103: "Locked",
+    202: "Stopping mop drying",
+    6301: "Cleaning",
+    6302: "Cleaning",
+    6303: "Mopping",
+    6304: "Room mopping",
+    6305: "Cleaning",
+    6306: "Room mopping",
+    6307: "Zone mopping",
+    6308: "Cleaning",
+    6309: "Mopping",
+    6310: "Returning to the dock",
+}
+
 CLEANING_STATES = {1, 5, 11, 17, 18, 6301, 6302, 6303, 6304, 6305, 6306, 6307, 6308, 6309}
 PAUSED_STATES = {10}
 CHARGING_STATES = {8, 100}
@@ -137,6 +185,38 @@ _ERROR_TEXTS: dict[int, str] = {
     34: "Paspas sorunu",
 }
 
+_ERROR_TEXTS_EN: dict[int, str] = {
+    0: "No error",
+    1: "LiDAR blocked",
+    2: "Collision sensor stuck",
+    3: "Wheel jammed",
+    4: "Brush jammed",
+    5: "Main brush jammed",
+    6: "Side brush jammed",
+    7: "Wheel jammed",
+    8: "Sensor blocked",
+    9: "Dust bin not installed",
+    10: "Water tank not installed",
+    11: "Filter dirty or missing",
+    12: "Side brush problem",
+    16: "Position not found",
+    17: "Map problem",
+    18: "Map could not be loaded",
+    21: "Main brush problem",
+    22: "Side brush problem",
+    23: "Wheel problem",
+    24: "Wheel problem",
+    26: "Brush problem",
+    27: "Filter problem",
+    28: "Dust bin problem",
+    29: "Water tank problem",
+    30: "Battery problem",
+    31: "Dock connection problem",
+    32: "Mop problem",
+    33: "Mop problem",
+    34: "Mop problem",
+}
+
 
 def state_name(code: int | None) -> str:
     if code is None:
@@ -144,16 +224,22 @@ def state_name(code: int | None) -> str:
     return STATE_NAMES.get(code, f"unknown_{code}")
 
 
-def state_text(code: int | None) -> str:
+def state_text(code: int | None, language: str | None = None) -> str:
+    lang = language or get_language()
+    texts = STATE_TEXTS if lang == "tr" else STATE_TEXTS_EN
     if code is None:
-        return "Durum bilinmiyor"
-    return STATE_TEXTS.get(code, "Robottan bilinmeyen bir durum bildirildi")
+        return "Durum bilinmiyor" if lang == "tr" else "Status unknown"
+    unknown = "Robottan bilinmeyen bir durum bildirildi" if lang == "tr" else "The robot reported an unknown status"
+    return texts.get(code, unknown)
 
 
-def error_text(code: int | None) -> str | None:
+def error_text(code: int | None, language: str | None = None) -> str | None:
     if code is None or code == 0:
         return None
-    return _ERROR_TEXTS.get(code, f"Robot bir hata bildirdi (kod {code})")
+    lang = language or get_language()
+    texts = _ERROR_TEXTS if lang == "tr" else _ERROR_TEXTS_EN
+    fallback = f"Robot bir hata bildirdi (kod {code})" if lang == "tr" else f"The robot reported an error (code {code})"
+    return texts.get(code, fallback)
 
 
 def is_cleaning(code: int | None) -> bool:
@@ -232,12 +318,37 @@ _UNVERIFIED_MESSAGES: dict[str, str] = {
 }
 
 
-def success_message(action: str, verified: bool) -> str:
+_VERIFIED_MESSAGES_EN: dict[str, str] = {
+    "clean_rooms": "Cleaning started.",
+    "clean_all": "Cleaning the whole house.",
+    "dock": "Returning to the dock.",
+    "pause": "Cleaning paused.",
+    "resume": "Resuming cleaning.",
+    "stop": "Cleaning stopped.",
+    "remap": "Remapping started.",
+}
+
+_UNVERIFIED_MESSAGES_EN: dict[str, str] = {
+    "clean_rooms": "Cleaning command sent.",
+    "clean_all": "Cleaning command sent for the whole house.",
+    "dock": "Sent to the dock.",
+    "pause": "Pause command sent.",
+    "resume": "Resume command sent.",
+    "stop": "Stop command sent.",
+    "remap": "Map refresh command sent.",
+}
+
+
+def success_message(action: str, verified: bool, language: str | None = None) -> str:
     """Return a short, non-technical message for a completed action.
 
     ``verified`` only changes the wording; callers still expose the separate
     ``verified`` flag in the API response. No "reached the robot / verified"
     jargon is shown to the user.
     """
-    messages = _VERIFIED_MESSAGES if verified else _UNVERIFIED_MESSAGES
-    return messages.get(action, "Komut tamamlandı." if verified else "Komut gönderildi.")
+    lang = language or get_language()
+    if lang == "tr":
+        messages = _VERIFIED_MESSAGES if verified else _UNVERIFIED_MESSAGES
+        return messages.get(action, "Komut tamamlandı." if verified else "Komut gönderildi.")
+    messages = _VERIFIED_MESSAGES_EN if verified else _UNVERIFIED_MESSAGES_EN
+    return messages.get(action, "Command complete." if verified else "Command sent.")

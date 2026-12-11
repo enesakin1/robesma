@@ -315,4 +315,49 @@ class VoiceCommandParserTest {
         assertEquals(VoiceCommand.Unknown, parse("kapıyı aç"))
         assertEquals(VoiceCommand.Unknown, parse("internetten pizza söyle"))
     }
+
+    // --------------------------------------------------------- English commands
+
+    private val enRooms = listOf(
+        Room(17, "Living room", custom = true),
+        Room(18, "Kitchen", custom = false),
+        Room(19, "Bedroom", custom = false),
+        Room(20, "Bathroom", custom = false),
+    )
+
+    private fun parseEn(text: String): VoiceCommand =
+        VoiceCommandParser.parse(text, enRooms, language = "en")
+
+    @Test
+    fun `english room commands`() {
+        assertEquals(listOf(18), roomIds(parseEn("Clean the kitchen.")))
+        assertEquals(listOf(19), roomIds(parseEn("Vacuum the bedroom please")))
+        assertEquals(listOf(17, 18), roomIds(parseEn("Clean the living room and the kitchen.")))
+    }
+
+    @Test
+    fun `english whole home and exclusion`() {
+        assertEquals(VoiceCommand.CleanAll, parseEn("Clean the whole house."))
+        val except = parseEn("Clean all rooms except the kitchen.") as VoiceCommand.CleanAllExcept
+        assertEquals(listOf(17, 19, 20), except.rooms.map { it.segmentId })
+        assertEquals(listOf(18), except.excluded.map { it.segmentId })
+    }
+
+    @Test
+    fun `english control commands`() {
+        assertEquals(VoiceCommand.Dock, parseEn("Go to the dock."))
+        assertEquals(VoiceCommand.Stop, parseEn("Stop cleaning."))
+        assertEquals(VoiceCommand.Pause, parseEn("Pause."))
+        assertEquals(VoiceCommand.Resume, parseEn("Continue cleaning."))
+        assertEquals(VoiceCommand.SpeakBattery, parseEn("What's the battery?"))
+        assertEquals(VoiceCommand.SpeakStatus, parseEn("What is it doing?"))
+        assertEquals(VoiceCommand.Remap, parseEn("Remap the map."))
+    }
+
+    @Test
+    fun `english unknown room does not guess`() {
+        assertEquals(VoiceCommand.UnknownRoom, parseEn("Clean the attic."))
+        assertEquals(VoiceCommand.Unknown, parseEn("Make me a coffee."))
+    }
+
 }

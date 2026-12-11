@@ -46,21 +46,21 @@ class Settings:
 
     def __post_init__(self) -> None:
         if len(self.pairing_code) < 16:
-            raise ValueError("PAIRING_CODE en az 16 karakter olmalidir.")
+            raise ValueError("PAIRING_CODE must be at least 16 characters.")
         if len(self.encryption_key) < 32:
-            raise ValueError("APP_ENCRYPTION_KEY gecersiz.")
+            raise ValueError("APP_ENCRYPTION_KEY is invalid.")
         try:
             Fernet(self.encryption_key.encode("ascii"))
         except Exception as exc:  # noqa: BLE001 - configuration must fail closed
             raise ValueError(
-                "APP_ENCRYPTION_KEY gecerli bir Fernet anahtari olmalidir. "
-                "Uretmek icin: python -c \"from cryptography.fernet import Fernet; "
+                "APP_ENCRYPTION_KEY must be a valid Fernet key. "
+                "Generate one with: python -c \"from cryptography.fernet import Fernet; "
                 "print(Fernet.generate_key().decode())\""
             ) from exc
         if self.roborock_verify_attempts < 1:
-            raise ValueError("ROBOROCK_VERIFY_ATTEMPTS en az 1 olmalidir.")
+            raise ValueError("ROBOROCK_VERIFY_ATTEMPTS must be at least 1.")
         if self.roborock_verify_delay < 0:
-            raise ValueError("ROBOROCK_VERIFY_DELAY negatif olamaz.")
+            raise ValueError("ROBOROCK_VERIFY_DELAY cannot be negative.")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -68,9 +68,9 @@ class Settings:
         encryption_key = os.getenv("APP_ENCRYPTION_KEY", "").strip()
         pairing_code = os.getenv("PAIRING_CODE", "").strip()
         if not encryption_key:
-            raise ValueError("APP_ENCRYPTION_KEY ortam degiskeni zorunludur.")
+            raise ValueError("APP_ENCRYPTION_KEY environment variable is required.")
         if not pairing_code:
-            raise ValueError("PAIRING_CODE ortam degiskeni zorunludur.")
+            raise ValueError("PAIRING_CODE environment variable is required.")
         return cls(
             database_path=database_path,
             encryption_key=encryption_key,

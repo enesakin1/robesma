@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Robesma</string>
+
+    <!-- Main screen -->
+    <string name="main_title">Robot Süpürge</string>
+    <string name="main_subtitle">Sesle veya tek dokunuşla kontrol edin.</string>
+    <string name="status_loading">Durum alınıyor…</string>
+    <string name="battery_unknown">Pil: —</string>
+    <string name="battery_format">Pil: %1$d%%</string>
+    <string name="speak_button">Konuş</string>
+    <string name="speak_button_listening">Dinliyorum…</string>
+    <string name="speak_button_processing">Anlaşılıyor…</string>
+    <string name="speak_hint">Ne yapmamı istersin? Örneğin: "Oturma odasını temizle."</string>
+    <string name="voice_section_label">SESLİ KOMUT</string>
+    <string name="heard_format">Duyduğum: “%1$s”</string>
+    <string name="rooms_title">Odalar</string>
+    <string name="section_cleaning">Temizlik</string>
+    <string name="section_controls">Kontrol</string>
+    <string name="actions_title">Diğer işlemler</string>
+    <string name="rooms_empty">Henüz oda bulunamadı. “Yenile” düğmesine basın.</string>
+    <string name="rooms_remap_in_progress">Yeni harita oluşturuluyor. Harita tamamlanınca odalar burada görünecek.</string>
+    <string name="room_button_rename_hint">Odaya yeni bir ad vermek için basılı tutun.</string>
+
+    <string name="action_clean_room">Bu odayı temizle</string>
+    <string name="action_clean_all">Tüm evi temizle</string>
+    <string name="action_dock">İstasyona dön</string>
+    <string name="action_pause">Duraklat</string>
+    <string name="action_resume">Devam et</string>
+    <string name="action_stop">Durdur</string>
+    <string name="action_refresh">Yenile</string>
+    <string name="action_pick_room">Oda seç</string>
+    <string name="action_remap">Yeniden haritalandır</string>
+    <string name="action_settings">Ayarlar</string>
+
+    <!-- Confirmation -->
+    <string name="confirm_remap_title">Haritayı sil ve yeniden tara</string>
+    <string name="confirm_remap_message">Mevcut harita ve özel oda adları silinecek. Robot hızlı haritalandırma için evi tarayacak. Devam edilsin mi?</string>
+    <string name="confirm_stop_title">Temizliği durdur</string>
+    <string name="confirm_stop_message">Temizlik tamamen durdurulacak. Emin misiniz?</string>
+    <string name="confirm_yes">Evet, devam et</string>
+    <string name="confirm_no">Vazgeç</string>
+
+    <!-- Room picker -->
+    <string name="room_picker_title">Hangi oda?</string>
+    <string name="room_picker_multi_title">Hangi odalar?</string>
+    <string name="room_picker_confirm">Temizle</string>
+    <string name="room_picker_cancel">İptal</string>
+
+    <!-- Rename -->
+    <string name="rename_title">Odaya ad ver</string>
+    <string name="rename_message">Bu odanın adı ne olsun? (Örn. Salon, Mutfak, Yatak odası)</string>
+    <string name="rename_save">Kaydet</string>
+    <string name="rename_cancel">Vazgeç</string>
+
+    <!-- Voice -->
+    <string name="voice_listening">Dinliyorum… Şimdi konuşun.</string>
+    <string name="voice_unavailable">Bu telefonda sesli tanıma kapalı. Lütfen düğmeleri kullanın.</string>
+    <string name="voice_no_match">Sizi anlayamadım. Lütfen tekrar söyleyin veya düğmeleri kullanın.</string>
+    <string name="voice_no_internet">Sesli tanıma için internet bağlantısı gerekiyor.</string>
+    <string name="voice_permission_denied">Mikrofon izni verilmedi. Düğmeleri kullanabilirsiniz.</string>
+    <string name="voice_busy">Ses tanıma meşgul. Lütfen biraz sonra tekrar deneyin.</string>
+    <string name="voice_error">Ses alınamadı. Lütfen tekrar deneyin.</string>
+    <string name="voice_timeout">Ses algılanamadı. Lütfen tekrar deneyin.</string>
+    <string name="voice_language_missing">Telefonda seçili dilde ses tanıma desteği yok. Lütfen Google uygulamasının ayarlarından dili indirin veya düğmeleri kullanın.</string>
+    <string name="voice_unknown_command">Bu komutu anlayamadım. Bir oda adı söyleyebilir, “tüm evi temizle” veya “yeniden haritalandır” diyebilirsiniz.</string>
+    <string name="voice_unknown_room">Bu adı bilmiyorum. Lütfen listeden odayı seçin.</string>
+    <string name="voice_ambiguous_room">Birden fazla oda olabilir. Lütfen seçin.</string>
+    <string name="voice_unknown_exclusion">Hangi odayı hariç tutacağınızı anlayamadım. Örneğin: “Oturma odası hariç tüm odaları temizle.”</string>
+    <string name="voice_no_rooms_left">Hariç tutulan odadan sonra temizlenecek oda kalmadı.</string>
+    <string name="voice_confirm_remap">Haritayı silip yeniden haritalandırmak için “evet” deyin. Vazgeçmek için “hayır” deyin.</string>
+    <string name="voice_confirm_retry">Anlayamadım. Onaylamak için “evet”, vazgeçmek için “hayır” deyin.</string>
+    <string name="voice_confirm_cancelled">İptal edildi.</string>
+    <string name="voice_confirm_failed">Onay alamadım. İşlem yapılmadı.</string>
+
+    <!-- Messages -->
+    <string name="message_ready">Hazır.</string>
+    <string name="message_sending">Komut gönderiliyor…</string>
+    <string name="message_unverified">Komut gönderildi.</string>
+    <string name="message_not_paired">Sunucuya bağlanılmamış. Ayarlar’dan eşleştirin.</string>
+    <string name="message_backend_unreachable">Sunucuya ulaşılamıyor. İnternet bağlantınızı kontrol edin.</string>
+    <string name="message_session_expired">Roborock oturumu bitti. Lütfen Ayarlar’dan tekrar giriş yapın.</string>
+    <string name="message_offline_robot">Robot çevrimiçi değil. Güç ve Wi-Fi’yi kontrol edin.</string>
+    <string name="message_busy">Robot şu anda meşgul. Lütfen bekleyin.</string>
+    <string name="message_generic_error">Bir sorun oluştu. Lütfen tekrar deneyin.</string>
+    <string name="message_command_sent">%1$s</string>
+    <string name="message_remap_starting">Harita siliniyor ve hızlı haritalandırma başlatılıyor…</string>
+    <string name="message_rooms_generic">Seçilen odalar</string>
+    <string name="message_rooms_cleaning">%1$s temizleniyor.</string>
+    <string name="message_rooms_clean_sent">%1$s için temizlik komutu gönderildi.</string>
+    <string name="message_home_cleaning">Tüm ev temizleniyor.</string>
+    <string name="message_home_clean_sent">Tüm ev için temizlik komutu gönderildi.</string>
+    <string name="message_rooms_except_cleaning">%1$s hariç tüm odalar temizleniyor.</string>
+    <string name="message_rooms_except_clean_sent">%1$s hariç tüm odalar için temizlik komutu gönderildi.</string>
+    <string name="message_dock_done">Robot istasyona dönüyor.</string>
+    <string name="message_dock_sent">Robot istasyona yönlendirildi.</string>
+    <string name="message_pause_done">Temizlik duraklatıldı.</string>
+    <string name="message_pause_sent">Duraklatma komutu gönderildi.</string>
+    <string name="message_resume_done">Temizliğe devam ediliyor.</string>
+    <string name="message_resume_sent">Devam komutu gönderildi.</string>
+    <string name="message_stop_done">Temizlik durduruldu.</string>
+    <string name="message_stop_sent">Durdurma komutu gönderildi.</string>
+
+    <!-- Speaking -->
+    <string name="speak_status_format">Durum: %1$s. Pil yüzde %2$d.</string>
+    <string name="speak_status_no_battery">Durum: %1$s.</string>
+    <string name="speak_battery_format">Pil yüzde %1$d.</string>
+    <string name="speak_battery_unknown">Pil bilgisi alınamadı.</string>
+
+    <!-- Setup screen -->
+    <string name="setup_title">Kurulum</string>
+    <string name="setup_intro">Robesma’yı kullanmak için bir kez kurulum yapılır.</string>
+    <string name="setup_step_pair">1. Adım: Telefonu sunucuya bağlayın</string>
+    <string name="setup_server_label">Sunucu adresi</string>
+    <string name="setup_server_hint">https://ornek-adres.fly.dev</string>
+    <string name="setup_pair_label">Eşleştirme kodu</string>
+    <string name="setup_pair_button">Bağlan</string>
+    <string name="setup_step_login">2. Adım: Roborock hesabınıza giriş yapın</string>
+    <string name="setup_email_label">Roborock e-posta adresi</string>
+    <string name="setup_email_hint">ornek@eposta.com</string>
+    <string name="setup_send_code_button">Kod gönder</string>
+    <string name="setup_code_label">E-postaya gelen kod</string>
+    <string name="setup_verify_button">Girişi tamamla</string>
+    <string name="setup_finish">Kurulum tamamlandı.</string>
+    <string name="setup_test_title">3. Adım: Robotu kontrol edin</string>
+    <string name="setup_test_button">Robotu bul ve odaları getir</string>
+    <string name="setup_start_button">Başla</string>
+    <string name="setup_working">Lütfen bekleyin…</string>
+    <string name="setup_success_pair">Telefon sunucuya bağlandı.</string>
+    <string name="setup_update_note">Güncelleme: Yeni sürümü kurarken uygulamayı kaldırmayın; mevcut uygulamanın üzerine kurun. Böylece eşleştirme ve oturum korunur.</string>
+    <string name="setup_success_code">Kod gönderildi. E-postanızı kontrol edin.</string>
+    <string name="setup_success_login">Giriş başarılı.</string>
+    <string name="setup_error_missing_server">Lütfen sunucu adresini yazın.</string>
+    <string name="setup_error_insecure_server">Güvenlik için adres https:// ile başlamalı. Yalnızca yerel test için http://10.0.2.2 kullanılabilir.</string>
+    <string name="setup_error_missing_fields">Lütfen tüm alanları doldurun.</string>
+
+    <string name="setup_connected_info">Sunucuya bağlısınız. Roborock hesabına giriş yapabilirsiniz.</string>
+    <string name="setup_rooms_found">%1$d oda bulundu.</string>
+    <string name="setup_rooms_failed">Oda listesi alınamadı: %1$s</string>
+    <string name="setup_robot_status">Robot: %1$s. Pil: %2$s. %3$s</string>
+    <string name="setup_pairing_invalid">Eşleştirme geçersiz. Lütfen sunucu adresi ve eşleştirme kodu ile yeniden bağlanın.</string>
+    <string name="setup_device_name_default">Android Telefonu</string>
+
+    <!-- Accessibility -->
+    <string name="cd_mic_button">Sesli komut vermek için basın</string>
+    <string name="cd_mic_cancel">Dinlemeyi durdurmak için basın</string>
+    <string name="cd_room_button">%1$s odasını temizle</string>
+
+    <!-- Third-party credits -->
+    <string name="credits">Ses dalgası: youngjun kim · LottieFiles\nLottie for Android: Airbnb · Apache 2.0</string>
+</resources>

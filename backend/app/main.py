@@ -42,6 +42,7 @@ from .models import (
     VerifyCodeRequest,
 )
 from .roborock_service import RoborockService
+from .i18n import localized, reset_language, set_language
 from .security import constant_time_equals, new_device_token, token_hash
 
 _LOGGER = logging.getLogger(__name__)
@@ -65,18 +66,25 @@ class SlidingWindowLimiter:
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        token = set_language(request.headers.get("accept-language"))
+        try:
+            return await self._dispatch(request, call_next)
+        finally:
+            reset_language(token)
+
+    async def _dispatch(self, request: Request, call_next):
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
                 if int(content_length) > 16_384:
                     return JSONResponse(
                         status_code=413,
-                        content={"ok": False, "error": "REQUEST_TOO_LARGE", "message": "İstek çok büyük."},
+                        content={"ok": False, "error": "REQUEST_TOO_LARGE", "message": localized(en="Request is too large.", tr="İstek çok büyük.")},
                     )
             except ValueError:
                 return JSONResponse(
                     status_code=400,
-                    content={"ok": False, "error": "INVALID_REQUEST", "message": "Geçersiz istek."},
+                    content={"ok": False, "error": "INVALID_REQUEST", "message": localized(en="Invalid request.", tr="Geçersiz istek.")},
                 )
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -139,10 +147,10 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         first = exc.errors()[0] if exc.errors() else None
-        message = "Gönderilen bilgiler geçersiz."
+        message = localized(en="The information sent is invalid.", tr="Gönderilen bilgiler geçersiz.")
         if first and first.get("loc"):
             field = ".".join(str(part) for part in first["loc"] if part != "body")
-            message = f"Geçersiz alan: {field}."
+            message = localized(en=f"Invalid field: {field}.", tr=f"Geçersiz alan: {field}.")
         return JSONResponse(
             status_code=422,
             content=ErrorOut(error="INVALID_REQUEST", message=message).model_dump(),
@@ -153,7 +161,7 @@ def create_app(
         _LOGGER.exception("Unhandled backend error (%s)", type(exc).__name__)
         return JSONResponse(
             status_code=500,
-            content=ErrorOut(error="BACKEND_ERROR", message="Beklenmeyen bir hata oluştu.").model_dump(),
+            content=ErrorOut(error="BACKEND_ERROR", message=localized(en="An unexpected error occurred.", tr="Beklenmeyen bir hata oluştu.")).model_dump(),
         )
 
     async def require_installation(request: Request) -> dict[str, Any]:
@@ -175,7 +183,7 @@ def create_app(
     @router.post("/pair", response_model=PairResponse)
     async def pair(request: Request, body: PairRequest) -> PairResponse:
         if not limiter.allow(f"pair:{_client_key(request)}", settings.pair_rate_limit, settings.pair_rate_window):
-            raise AppError("RATE_LIMITED", "Çok fazla eşleştirme denemesi. Lütfen sonra tekrar deneyin.", 429)
+            raise AppError("RATE_LIMITED", localized(en="Too many pairing attempts. Please try again later.", tr="Çok fazla eşleştirme denemesi. Lütfen sonra tekrar deneyin."), 429)
         if not constant_time_equals(body.pairing_code.strip(), settings.pairing_code):
             _LOGGER.warning("Rejected pairing attempt")
             raise pairing_invalid()
@@ -187,7 +195,7 @@ def create_app(
         return PairResponse(
             token=token,
             installation_id=installation_id,
-            message="Telefon eşleştirildi. Bu jetonu güvenli biçimde saklayın; bir daha gösterilmez.",
+            message=localized(en="Phone paired. Store this token securely; it will not be shown again.", tr="Telefon eşleştirildi. Bu jetonu güvenli biçimde saklayın; bir daha gösterilmez."),
         )
 
     @router.get("/health", dependencies=[Depends(require_installation)])
@@ -198,7 +206,7 @@ def create_app(
     async def request_code(request: Request, body: RequestCodeRequest) -> dict[str, Any]:
         installation_id = request.state.installation["id"]
         if not limiter.allow(f"code:{installation_id}", 4, 600):
-            raise AppError("RATE_LIMITED", "Çok fazla kod isteği. Lütfen birkaç dakika bekleyin.", 429)
+            raise AppError("RATE_LIMITED", localized(en="Too many code requests. Please wait a few minutes.", tr="Çok fazla kod isteği. Lütfen birkaç dakika bekleyin."), 429)
         message = await robot_service.request_code(body.email)
         return {"ok": True, "message": message}
 
@@ -206,7 +214,7 @@ def create_app(
     async def verify_code(request: Request, body: VerifyCodeRequest) -> dict[str, Any]:
         installation_id = request.state.installation["id"]
         if not limiter.allow(f"verify:{installation_id}", 8, 600):
-            raise AppError("RATE_LIMITED", "Çok fazla doğrulama denemesi. Lütfen bekleyin.", 429)
+            raise AppError("RATE_LIMITED", localized(en="Too many verification attempts. Please wait.", tr="Çok fazla doğrulama denemesi. Lütfen bekleyin."), 429)
         return await robot_service.verify_code(body.email, body.code)
 
     @protected.get("/session", response_model=SessionOut)
@@ -217,7 +225,7 @@ def create_app(
     async def logout(request: Request) -> dict[str, Any]:
         await robot_service.logout()
         await db.delete_installation(request.state.installation["id"])
-        return {"ok": True, "message": "Roborock oturumu kapatıldı. Yeniden kullanmak için eşleştirme gerekir."}
+        return {"ok": True, "message": localized(en="Roborock session closed. Pairing is required to use it again.", tr="Roborock oturumu kapatıldı. Yeniden kullanmak için eşleştirme gerekir.")}
 
     @protected.get("/devices")
     async def devices() -> dict[str, Any]:

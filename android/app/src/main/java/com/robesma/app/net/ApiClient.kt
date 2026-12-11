@@ -6,19 +6,35 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.robesma.app.AppLanguage
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
  * Thin, explicit HTTPS client for the Robesma backend.
  *
  * Only the endpoints listed here exist; the app cannot ask the backend to
- * execute an arbitrary Roborock method.
+ * execute an arbitrary Roborock method. Every request carries the app
+ * language as `Accept-Language`, so backend messages match the UI language;
+ * the short fallback messages below do the same for client-side failures.
  */
-class ApiClient(private val store: SecureStore) {
+class ApiClient(
+    private val store: SecureStore,
+    private val languageProvider: () -> String = {
+        if (Locale.getDefault().language == AppLanguage.TURKISH) {
+            AppLanguage.TURKISH
+        } else {
+            AppLanguage.DEFAULT
+        }
+    },
+) {
+
+    private fun localized(en: String, tr: String): String =
+        if (AppLanguage.isTurkish(AppLanguage.normalize(languageProvider()))) tr else en
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -47,7 +63,7 @@ class ApiClient(private val store: SecureStore) {
             token = null,
         )
         return response.optString("token").ifBlank {
-            throw ApiException("PAIRING_FAILED", "Sunucu eşleştirme jetonu vermedi.", 0)
+            throw ApiException("PAIRING_FAILED", localized(en = "The server did not return a pairing token.", tr = "Sunucu eşleştirme jetonu vermedi."), 0)
         }
     }
 
@@ -57,7 +73,7 @@ class ApiClient(private val store: SecureStore) {
             "/api/v1/auth/request-code",
             JSONObject().put("email", email),
         )
-        return response.optString("message", "Doğrulama kodu gönderildi.")
+        return response.optString("message", localized(en = "Verification code sent.", tr = "Doğrulama kodu gönderildi."))
     }
 
     suspend fun verifyCode(email: String, code: String): String {
@@ -66,7 +82,7 @@ class ApiClient(private val store: SecureStore) {
             "/api/v1/auth/verify-code",
             JSONObject().put("email", email).put("code", code),
         )
-        return response.optString("message", "Giriş başarılı.")
+        return response.optString("message", localized(en = "Signed in.", tr = "Giriş başarılı."))
     }
 
     suspend fun session(): SessionInfo {
@@ -85,7 +101,7 @@ class ApiClient(private val store: SecureStore) {
     suspend fun status(): RobotStatus {
         val json = authenticated(Method.GET, "/api/v1/status")
         return RobotStatus(
-            stateText = json.optString("state_text", "Durum bilinmiyor"),
+            stateText = json.optString("state_text", localized(en = "Status unknown", tr = "Durum bilinmiyor")),
             battery = json.optBattery(),
             cleaning = json.optBoolean("cleaning", false),
             paused = json.optBoolean("paused", false),
@@ -152,9 +168,9 @@ class ApiClient(private val store: SecureStore) {
         body: JSONObject? = null,
     ): JSONObject {
         val baseUrl = store.baseUrl?.trim()?.trimEnd('/')
-            ?: throw ApiException(ApiException.NOT_CONFIGURED, "Sunucu adresi ayarlanmamış.", 0)
+            ?: throw ApiException(ApiException.NOT_CONFIGURED, localized(en = "Server address is not set.", tr = "Sunucu adresi ayarlanmamış."), 0)
         val token = store.token
-            ?: throw ApiException("AUTH_REQUIRED", "Telefon sunucuya eşleştirilmemiş.", 401)
+            ?: throw ApiException("AUTH_REQUIRED", localized(en = "This phone is not paired with the server.", tr = "Telefon sunucuya eşleştirilmemiş."), 401)
         return execute(baseUrl, method, path, body, token)
     }
 
@@ -168,6 +184,7 @@ class ApiClient(private val store: SecureStore) {
         val requestBuilder = Request.Builder()
             .url(baseUrl + path)
             .header("Accept", "application/json")
+            .header("Accept-Language", AppLanguage.normalize(languageProvider()))
         if (token != null) {
             requestBuilder.header("Authorization", "Bearer $token")
         }
@@ -188,7 +205,7 @@ class ApiClient(private val store: SecureStore) {
                     }
                     throw ApiException(code, message, response.code)
                 }
-                json ?: throw ApiException("INVALID_RESPONSE", "Sunucudan geçersiz yanıt geldi.", response.code)
+                json ?: throw ApiException("INVALID_RESPONSE", localized(en = "The server sent an invalid response.", tr = "Sunucudan geçersiz yanıt geldi."), response.code)
             }
         } catch (error: ApiException) {
             throw error
@@ -197,13 +214,13 @@ class ApiClient(private val store: SecureStore) {
             // not answer at all. This is not the same as "server not reachable".
             throw ApiException(
                 ApiException.TIMEOUT,
-                "Sunucu zamanında yanıt vermedi. Robot çevrimdışı veya bağlantı yavaş olabilir; tekrar deneyin.",
+                localized(en = "The server did not reply in time. The robot may be offline or the connection slow; please try again.", tr = "Sunucu zamanında yanıt vermedi. Robot çevrimdışı veya bağlantı yavaş olabilir; tekrar deneyin."),
                 0,
             )
         } catch (error: IOException) {
-            throw ApiException(ApiException.NETWORK, "Sunucuya ulaşılamıyor. İnternet bağlantınızı kontrol edin.", 0)
+            throw ApiException(ApiException.NETWORK, localized(en = "Cannot reach the server. Check your internet connection.", tr = "Sunucuya ulaşılamıyor. İnternet bağlantınızı kontrol edin."), 0)
         } catch (error: JSONException) {
-            throw ApiException("INVALID_RESPONSE", "Sunucudan geçersiz yanıt geldi.", 0)
+            throw ApiException("INVALID_RESPONSE", localized(en = "The server sent an invalid response.", tr = "Sunucudan geçersiz yanıt geldi."), 0)
         }
     }
 
@@ -238,7 +255,7 @@ class ApiClient(private val store: SecureStore) {
     private fun normalizeBaseUrl(input: String): String {
         val trimmed = input.trim().trimEnd('/')
         if (trimmed.isBlank()) {
-            throw ApiException(ApiException.NOT_CONFIGURED, "Sunucu adresi boş olamaz.", 0)
+            throw ApiException(ApiException.NOT_CONFIGURED, localized(en = "Server address cannot be empty.", tr = "Sunucu adresi boş olamaz."), 0)
         }
         return if (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true)
@@ -250,15 +267,15 @@ class ApiClient(private val store: SecureStore) {
     }
 
     private fun defaultMessage(status: Int): String = when (status) {
-        401 -> "Oturum geçersiz. Lütfen yeniden giriş yapın."
-        403 -> "Bu işlem için izin yok."
-        404 -> "İstenen kaynak bulunamadı."
-        409 -> "Robot şu anda bu komutu kabul etmiyor."
-        422 -> "Gönderilen bilgiler geçersiz."
-        429 -> "Çok fazla istek. Lütfen biraz bekleyin."
-        503 -> "Robot veya sunucu şu anda erişilebilir değil."
-        504 -> "İşlem zaman aşımına uğradı."
-        else -> "Sunucu hatası ($status)."
+        401 -> localized(en = "Session invalid. Please sign in again.", tr = "Oturum geçersiz. Lütfen yeniden giriş yapın.")
+        403 -> localized(en = "You do not have permission for this action.", tr = "Bu işlem için izin yok.")
+        404 -> localized(en = "The requested item was not found.", tr = "İstenen kaynak bulunamadı.")
+        409 -> localized(en = "The robot is not accepting this command right now.", tr = "Robot şu anda bu komutu kabul etmiyor.")
+        422 -> localized(en = "The information sent is invalid.", tr = "Gönderilen bilgiler geçersiz.")
+        429 -> localized(en = "Too many requests. Please wait a moment.", tr = "Çok fazla istek. Lütfen biraz bekleyin.")
+        503 -> localized(en = "The robot or server is not available right now.", tr = "Robot veya sunucu şu anda erişilebilir değil.")
+        504 -> localized(en = "The operation timed out.", tr = "İşlem zaman aşımına uğradı.")
+        else -> localized(en = "Server error ($status).", tr = "Sunucu hatası ($status).")
     }
 
     private enum class Method { GET, POST, PUT }

@@ -34,7 +34,7 @@ class SetupActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         store = SecureStore(this)
-        api = ApiClient(store)
+        api = ApiClient(store) { AppLanguage.current(this) }
 
         binding.serverUrlInput.setText(store.baseUrl.orEmpty())
         binding.emailInput.setText(store.lastEmail.orEmpty())
@@ -42,10 +42,7 @@ class SetupActivity : AppCompatActivity() {
 
         if (store.isPaired()) {
             binding.loginSection.visibility = View.VISIBLE
-            showMessage(
-                "Sunucuya bağlısınız. Roborock hesabına giriş yapabilirsiniz.",
-                MessageKind.INFO,
-            )
+            showMessage(getString(R.string.setup_connected_info), MessageKind.INFO)
         }
 
         binding.pairButton.setOnClickListener { pairPhone() }
@@ -155,12 +152,12 @@ class SetupActivity : AppCompatActivity() {
                 val status = api.status()
                 val roomText = try {
                     val rooms = api.rooms()
-                    "${rooms.size} oda bulundu."
+                    getString(R.string.setup_rooms_found, rooms.size)
                 } catch (error: ApiException) {
-                    "Oda listesi alınamadı: ${error.message}"
+                    getString(R.string.setup_rooms_failed, error.message)
                 }
                 showMessage(
-                    "Robot: ${status.stateText}. Pil: ${status.battery ?: "—"}. $roomText",
+                    getString(R.string.setup_robot_status, status.stateText, status.battery?.toString() ?: "—", roomText),
                     MessageKind.SUCCESS,
                 )
             } catch (error: ApiException) {
@@ -211,7 +208,7 @@ class SetupActivity : AppCompatActivity() {
 
     private fun deviceName(): String {
         val model = Build.MODEL?.trim().orEmpty()
-        return model.ifBlank { "Android Telefonu" }.take(64)
+        return model.ifBlank { getString(R.string.setup_device_name_default) }.take(64)
     }
 
     private fun setBusy(value: Boolean) {
@@ -228,7 +225,7 @@ class SetupActivity : AppCompatActivity() {
         val text = when {
             error.isNetworkProblem -> getString(R.string.message_backend_unreachable)
             error.code == "AUTH_REQUIRED" ->
-                "Eşleştirme geçersiz. Lütfen sunucu adresi ve eşleştirme kodu ile yeniden bağlanın."
+                getString(R.string.setup_pairing_invalid)
 
             error.message.isNotBlank() -> error.message
             else -> getString(R.string.message_generic_error)

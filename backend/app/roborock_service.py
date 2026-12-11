@@ -66,6 +66,7 @@ from .errors import (
     unknown_room,
     unsupported_command,
 )
+from .i18n import localized
 from .security import SessionCipher
 from .turkish import (
     error_text,
@@ -231,17 +232,17 @@ class RoborockService:
         except (RoborockTooFrequentCodeRequests, RoborockRateLimit) as exc:
             raise AppError(
                 "ROBOROCK_RATE_LIMIT",
-                "Çok fazla kod istendi. Lütfen birkaç dakika sonra tekrar deneyin.",
+                localized(en="Too many code requests. Please wait a few minutes and try again.", tr="Çok fazla kod istendi. Lütfen birkaç dakika sonra tekrar deneyin."),
                 429,
             ) from exc
         except RoborockInvalidEmail as exc:
-            raise AppError("ROBOROCK_INVALID_EMAIL", "E-posta adresi geçersiz.", 422) from exc
+            raise AppError("ROBOROCK_INVALID_EMAIL", localized(en="That email address is not valid.", tr="E-posta adresi geçersiz."), 422) from exc
         except RoborockAccountDoesNotExist as exc:
-            raise AppError("ROBOROCK_ACCOUNT_NOT_FOUND", "Bu e-posta ile Roborock hesabı bulunamadı.", 404) from exc
+            raise AppError("ROBOROCK_ACCOUNT_NOT_FOUND", localized(en="No Roborock account was found for that email.", tr="Bu e-posta ile Roborock hesabı bulunamadı."), 404) from exc
         except RoborockNoResponseFromBaseURL as exc:
             raise AppError(
                 "ROBOROCK_UNAVAILABLE",
-                "Roborock sunucusuna ulaşılamadı. İnternet bağlantısını kontrol edin.",
+                localized(en="Could not reach the Roborock server. Check your internet connection.", tr="Roborock sunucusuna ulaşılamadı. İnternet bağlantısını kontrol edin."),
                 502,
             ) from exc
         except (asyncio.TimeoutError, TimeoutError) as exc:
@@ -253,7 +254,7 @@ class RoborockService:
             raise roborock_unavailable() from exc
 
         self._pending[email] = PendingLogin(client=client, expires_at=time.monotonic() + _PENDING_LOGIN_TTL)
-        return "Doğrulama kodu e-posta adresinize gönderildi."
+        return localized(en="Verification code sent to your email.", tr="Doğrulama kodu e-posta adresinize gönderildi.")
 
     async def verify_code(self, email: str, code: str) -> dict[str, Any]:
         email = email.strip().lower()
@@ -267,21 +268,21 @@ class RoborockService:
             )
             base_url = await asyncio.wait_for(client.base_url, timeout=15)
         except RoborockInvalidCode as exc:
-            raise AppError("ROBOROCK_CODE_INVALID", "Doğrulama kodu geçersiz. Kodu kontrol edin.", 401) from exc
+            raise AppError("ROBOROCK_CODE_INVALID", localized(en="That verification code is invalid. Please check it.", tr="Doğrulama kodu geçersiz. Kodu kontrol edin."), 401) from exc
         except RoborockNoUserAgreement as exc:
             raise AppError(
                 "ROBOROCK_USER_AGREEMENT",
-                "Roborock kullanıcı sözleşmesini önce Roborock uygulamasında kabul edin.",
+                localized(en="Please accept the Roborock user agreement in the Roborock app first.", tr="Roborock kullanıcı sözleşmesini önce Roborock uygulamasında kabul edin."),
                 422,
             ) from exc
         except RoborockInvalidUserAgreement as exc:
             raise AppError(
                 "ROBOROCK_USER_AGREEMENT",
-                "Roborock sözleşmesi yeniden kabul edilmeli. Roborock uygulamasından giriş yapıp tekrar deneyin.",
+                localized(en="The Roborock agreement needs to be accepted again. Sign in with the Roborock app and try again.", tr="Roborock sözleşmesi yeniden kabul edilmeli. Roborock uygulamasından giriş yapıp tekrar deneyin."),
                 422,
             ) from exc
         except RoborockTooFrequentCodeRequests as exc:
-            raise AppError("ROBOROCK_RATE_LIMIT", "Çok fazla deneme yapıldı. Lütfen bekleyin.", 429) from exc
+            raise AppError("ROBOROCK_RATE_LIMIT", localized(en="Too many attempts. Please wait a moment.", tr="Çok fazla deneme yapıldı. Lütfen bekleyin."), 429) from exc
         except (asyncio.TimeoutError, TimeoutError) as exc:
             raise roborock_timeout() from exc
         except (aiohttp.ClientError, OSError, RoborockConnectionException) as exc:
@@ -301,16 +302,16 @@ class RoborockService:
         )
         await self._save_session()
 
-        message = "Roborock hesabına giriş yapıldı."
+        message = localized(en="Signed in to your Roborock account.", tr="Roborock hesabına giriş yapıldı.")
         device_info = None
         try:
             device = await self._ensure_device()
             device_info = self._device_out(device, selected=True)
-            message = f"Giriş başarılı. {device.name} bulundu."
+            message = localized(en=f"Signed in. Found {device.name}.", tr=f"Giriş başarılı. {device.name} bulundu.")
         except AppError as exc:
             # Login itself succeeded; the robot may be offline. Report that without
             # discarding the valid, encrypted session.
-            message = f"Giriş başarılı, ancak robot şu anda doğrulanamadı: {exc.message}"
+            message = localized(en=f"Signed in, but the robot could not be verified right now: {exc.message}", tr=f"Giriş başarılı, ancak robot şu anda doğrulanamadı: {exc.message}")
         return {
             "ok": True,
             "roborock_logged_in": True,
@@ -334,7 +335,7 @@ class RoborockService:
                 "roborock_logged_in": False,
                 "account": None,
                 "device": None,
-                "message": "Roborock hesabına giriş yapın.",
+                "message": localized(en="Sign in to your Roborock account.", tr="Roborock hesabına giriş yapın."),
             }
         device_out = None
         if session.device_duid:
@@ -374,13 +375,13 @@ class RoborockService:
     async def _select_device(self, devices: list[RoborockDevice]) -> RoborockDevice:
         v1_devices = [device for device in devices if device.v1_properties is not None]
         if not v1_devices:
-            raise device_not_found("Hesapta harita destekli bir Roborock süpürge bulunamadı.")
+            raise device_not_found(localized(en="No map-capable Roborock vacuum was found in this account.", tr="Hesapta harita destekli bir Roborock süpürge bulunamadı."))
 
         if self._settings.device_name:
             wanted = self._settings.device_name.casefold()
             matches = [device for device in v1_devices if device.name.casefold() == wanted]
             if not matches:
-                raise device_not_found(f"'{self._settings.device_name}' adlı robot bulunamadı.")
+                raise device_not_found(localized(en=f"No robot named '{self._settings.device_name}' was found.", tr=f"'{self._settings.device_name}' adlı robot bulunamadı."))
             return matches[0]
 
         session = await self._load_session()
@@ -400,7 +401,7 @@ class RoborockService:
             return v1_devices[0]
         names = ", ".join(device.name for device in v1_devices)
         raise device_not_found(
-            f"Birden fazla uygun robot bulundu ({names}). ROBOROCK_DEVICE_NAME ayarlayın."
+            localized(en=f"Several suitable robots were found ({names}). Set ROBOROCK_DEVICE_NAME.", tr=f"Birden fazla uygun robot bulundu ({names}). ROBOROCK_DEVICE_NAME ayarlayın.")
         )
 
     async def _ensure_device(self) -> RoborockDevice:
@@ -447,7 +448,7 @@ class RoborockService:
                 _LOGGER.warning("Device discovery failed (%s)", type(exc).__name__)
                 raise AppError(
                     "DEVICE_DISCOVERY_FAILED",
-                    "Robot listesi alınamadı. Roborock bağlantısını kontrol edin.",
+                    localized(en="Could not get the robot list. Check the Roborock connection.", tr="Robot listesi alınamadı. Roborock bağlantısını kontrol edin."),
                     502,
                 ) from exc
             except (aiohttp.ClientError, OSError) as exc:
@@ -564,7 +565,7 @@ class RoborockService:
             raise unsupported_command()
         if not status.get("map_present"):
             raise rooms_unavailable(
-                "Robotun kayıtlı haritası yok. Roborock uygulamasında bir harita oluşturun."
+                localized(en="The robot has no saved map. Create one in the Roborock app.", tr="Robotun kayıtlı haritası yok. Roborock uygulamasında bir harita oluşturun.")
             )
         try:
             rooms_trait = device.v1_properties.rooms
@@ -593,7 +594,7 @@ class RoborockService:
                 raise rooms_unavailable() from exc
 
         if not mappings:
-            raise rooms_unavailable("Robot haritasında tanımlı oda bulunamadı.")
+            raise rooms_unavailable(localized(en="No rooms are defined on the robot map.", tr="Robot haritasında tanımlı oda bulunamadı."))
 
         custom_names = await self._db.get_room_names(device.duid)
         result = []
@@ -601,7 +602,7 @@ class RoborockService:
             segment_id = int(mapping.segment_id)
             custom = custom_names.get(segment_id)
             source_name = getattr(mapping, "raw_name", None)
-            name = custom or source_name or f"Oda {segment_id}"
+            name = custom or source_name or localized(en=f"Room {segment_id}", tr=f"Oda {segment_id}")
             result.append(
                 {
                     "segment_id": segment_id,
@@ -630,7 +631,7 @@ class RoborockService:
         try:
             await asyncio.wait_for(self._command_lock.acquire(), timeout=0.01)
         except (asyncio.TimeoutError, TimeoutError) as exc:
-            raise device_busy("Önceki komut hâlâ işleniyor. Lütfen kısa bir süre sonra deneyin.") from exc
+            raise device_busy(localized(en="The previous command is still being processed. Please try again in a moment.", tr="Önceki komut hâlâ işleniyor. Lütfen kısa bir süre sonra deneyin.")) from exc
 
         try:
             device = await self._ensure_device()
@@ -652,23 +653,23 @@ class RoborockService:
 
         if action == "dock":
             if is_docked(state_code):
-                return self._command_result(action, status, accepted=False, verified=True, message="Robot zaten istasyonda.")
+                return self._command_result(action, status, accepted=False, verified=True, message=localized(en="The robot is already at the dock.", tr="Robot zaten istasyonda."))
             if is_returning(state_code):
-                return self._command_result(action, status, accepted=False, verified=True, message="Robot zaten istasyona dönüyor.")
+                return self._command_result(action, status, accepted=False, verified=True, message=localized(en="The robot is already returning to the dock.", tr="Robot zaten istasyona dönüyor."))
             await self._send(device, RoborockCommand.APP_CHARGE)
             return await self._verify(device, action)
 
         if action == "pause":
             if is_paused(state_code):
-                return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten duraklatılmış.")
+                return self._command_result(action, status, accepted=False, verified=True, message=localized(en="Cleaning is already paused.", tr="Temizlik zaten duraklatılmış."))
             if not is_cleaning(state_code):
-                raise invalid_state("Robot şu anda temizlik yapmıyor; duraklatılacak bir işlem yok.")
+                raise invalid_state(localized(en="The robot is not cleaning right now; there is nothing to pause.", tr="Robot şu anda temizlik yapmıyor; duraklatılacak bir işlem yok."))
             await self._send(device, RoborockCommand.APP_PAUSE)
             return await self._verify(device, action)
 
         if action == "resume":
             if is_cleaning(state_code):
-                return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten sürüyor.")
+                return self._command_result(action, status, accepted=False, verified=True, message=localized(en="Cleaning is already running.", tr="Temizlik zaten sürüyor."))
             # When the battery runs low mid-job the robot docks, keeps the
             # unfinished job and charges. The official app offers "Continue"
             # here and the matching resume command continues that saved job.
@@ -678,17 +679,17 @@ class RoborockService:
                 # Never send APP_START here: on an idle docked robot that could
                 # start an unintended full-home clean.
                 raise invalid_state(
-                    "Devam etmek için robotun duraklatılmış olması ya da şarj "
-                    "sırasında yarım kalmış bir temizliği olması gerekir."
+                    localized(en="To resume, the robot must be paused or charging with an unfinished clean.", tr="Devam etmek için robotun duraklatılmış olması ya da şarj "
+                    "sırasında yarım kalmış bir temizliği olması gerekir.")
                 )
             if not has_interrupted_job(in_cleaning):
-                raise invalid_state("Devam edilecek yarım kalmış bir temizlik yok.")
+                raise invalid_state(localized(en="There is no unfinished clean to resume.", tr="Devam edilecek yarım kalmış bir temizlik yok."))
             await self._send(device, self._resume_command(in_cleaning))
             return await self._verify(device, action)
 
         if action == "stop":
             if not is_cleaning(state_code) and not is_paused(state_code):
-                return self._command_result(action, status, accepted=False, verified=True, message="Temizlik zaten çalışmıyor.")
+                return self._command_result(action, status, accepted=False, verified=True, message=localized(en="Cleaning is not running.", tr="Temizlik zaten çalışmıyor."))
             await self._send(device, RoborockCommand.APP_STOP)
             return await self._verify(device, action)
 
@@ -697,12 +698,12 @@ class RoborockService:
 
         # Starting a new cleaning job.
         if status["error_code"]:
-            raise invalid_state(f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin.")
+            raise invalid_state(localized(en=f"Robot is in an error state: {status['error_text']}. Fix the error first.", tr=f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin."))
         if is_paused(state_code):
-            raise invalid_state("Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin.")
+            raise invalid_state(localized(en="The robot is paused. Choose 'Resume' or 'Stop' first.", tr="Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin."))
         if is_cleaning(state_code):
             raise device_busy(
-                "Robot zaten temizlik yapıyor. Yeni bir temizlik için önce durdurun."
+                localized(en="The robot is already cleaning. Stop it first to start a new clean.", tr="Robot zaten temizlik yapıyor. Yeni bir temizlik için önce durdurun.")
             )
 
         if action == "clean_all":
@@ -711,11 +712,11 @@ class RoborockService:
 
         if action == "clean_rooms":
             if not segment_ids:
-                raise AppError("INVALID_REQUEST", "En az bir oda seçilmelidir.", 422)
+                raise AppError("INVALID_REQUEST", localized(en="Select at least one room.", tr="En az bir oda seçilmelidir."), 422)
             rooms = await self._read_rooms(device, status)
             valid_ids = {room["segment_id"] for room in rooms["rooms"]}
             if any(segment_id not in valid_ids for segment_id in segment_ids):
-                raise unknown_room("Seçilen odalardan biri bu haritada yok. Oda listesini yenileyin.")
+                raise unknown_room(localized(en="One of the selected rooms is not on this map. Refresh the room list.", tr="Seçilen odalardan biri bu haritada yok. Oda listesini yenileyin."))
             # Verified format from docs/V1_API_COMMANDS.md:
             # app_segment_clean params = [{"segments": [17, 19], "repeat": 2}]
             await self._send(
@@ -752,15 +753,17 @@ class RoborockService:
         """
         state_code = status["state_code"]
         if status["error_code"]:
-            raise invalid_state(f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin.")
+            raise invalid_state(localized(en=f"Robot is in an error state: {status['error_text']}. Fix the error first.", tr=f"Robot hata durumunda: {status['error_text']}. Önce hatayı giderin."))
         if is_paused(state_code):
-            raise invalid_state("Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin.")
+            raise invalid_state(localized(en="The robot is paused. Choose 'Resume' or 'Stop' first.", tr="Robot duraklatılmış. Önce 'Devam et' veya 'Durdur' seçin."))
         if is_mapping(state_code):
-            raise device_busy("Robot zaten harita oluşturuyor. Bitmesini bekleyin.")
+            raise device_busy(localized(en="The robot is already building a map. Please wait for it to finish.", tr="Robot zaten harita oluşturuyor. Bitmesini bekleyin."))
         if is_cleaning(state_code) or is_returning(state_code) or state_code in {4, 7, 15, 16, 32}:
             raise device_busy(
-                "Haritayı yenilemek için robotun boşta veya istasyonda olması gerekir. "
-                "Önce temizliği durdurun ve robotun durmasını bekleyin."
+                localized(
+                    en="To refresh the map, the robot must be idle or docked. First stop cleaning and wait for the robot to stop.",
+                    tr="Haritayı yenilemek için robotun boşta veya istasyonda olması gerekir. Önce temizliği durdurun ve robotun durmasını bekleyin.",
+                )
             )
 
         map_flag = status.get("map_flag")
@@ -788,8 +791,10 @@ class RoborockService:
                 raise
             raise AppError(
                 "REMAP_PARTIAL",
-                "Mevcut harita silindi ancak hızlı haritalandırma başlatılamadı. "
-                "Lütfen Roborock uygulamasından yeniden haritalandırın.",
+                localized(
+                    en="The existing map was deleted, but quick mapping could not start. Please start remapping from the Roborock app.",
+                    tr="Mevcut harita silindi ancak hızlı haritalandırma başlatılamadı. Lütfen Roborock uygulamasından yeniden haritalandırın.",
+                ),
                 502,
             ) from exc
 
@@ -797,7 +802,7 @@ class RoborockService:
         result = await self._verify(device, "remap")
         if delete_rejected:
             result["message"] = (
-                "Mevcut harita silinemedi; hızlı haritalandırma yine de başlatıldı. "
+                localized(en="The existing map could not be deleted; quick mapping started anyway. ", tr="Mevcut harita silinemedi; hızlı haritalandırma yine de başlatıldı. ")
                 + success_message("remap", bool(result["verified"]))
             )
         return result
@@ -823,7 +828,7 @@ class RoborockService:
             await self._clear_session()
             raise auth_expired() from exc
         except (RoborockDeviceBusy, RoborockInvalidStatus) as exc:
-            raise device_busy("Robot bu komutu şu anda kabul etmiyor. Durumu kontrol edin.") from exc
+            raise device_busy(localized(en="The robot is not accepting this command right now. Check its status.", tr="Robot bu komutu şu anda kabul etmiyor. Durumu kontrol edin.")) from exc
         except (asyncio.TimeoutError, TimeoutError, RoborockTimeout) as exc:
             raise roborock_timeout() from exc
         except (RoborockConnectionException, RoborockBackoffException, aiohttp.ClientError, OSError) as exc:
@@ -872,7 +877,7 @@ class RoborockService:
         if latest is None:
             raise AppError(
                 "COMMAND_UNVERIFIED",
-                "Komut robota iletildi ancak durum okunamadı. Lütfen durumu kontrol edin.",
+                localized(en="The command was sent to the robot, but its status could not be read. Please check the status.", tr="Komut robota iletildi ancak durum okunamadı. Lütfen durumu kontrol edin."),
                 502,
             )
         return self._command_result(action, latest, accepted=True, verified=False)

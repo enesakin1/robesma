@@ -16,6 +16,7 @@ deploy/backups/
 # Yerel SSH anahtarlari: asla commit edilmemeli
 deploy/ssh/
 android/.gradle/
+android/.idea/
 android/build/
 android/app/build/
 android/local.properties

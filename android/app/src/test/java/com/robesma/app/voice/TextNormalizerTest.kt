@@ -30,4 +30,17 @@ class TextNormalizerTest {
         assertTrue(TextNormalizer.normalize("mutfagı").startsWith("mutfag"))
         assertEquals("cocuk odasi", TextNormalizer.normalize("çocuk odası"))
     }
+
+    @Test
+    fun `english mode keeps plain text and folds accents`() {
+        assertEquals(
+            "clean the kitchen",
+            TextNormalizer.normalize("Clean the KITCHEN!", language = "en"),
+        )
+        assertEquals(
+            listOf("living", "room"),
+            TextNormalizer.words("Living room", language = "en"),
+        )
+    }
+
 }

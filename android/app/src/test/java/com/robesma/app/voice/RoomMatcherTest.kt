@@ -69,4 +69,36 @@ class RoomMatcherTest {
     fun `does not match a generic word to a specific room`() {
         assertTrue(RoomMatcher.match("odayı temizle", rooms).isUnknown)
     }
+
+    // --------------------------------------------------------- English matching
+
+    private val enRooms = listOf(
+        Room(17, "Living room", custom = true),
+        Room(18, "Kitchen", custom = false),
+        Room(19, "Bedroom", custom = false),
+    )
+
+    @Test
+    fun `english matches multi word and multiple rooms`() {
+        assertEquals(
+            listOf(17),
+            RoomMatcher.match("clean the living room", enRooms, language = "en")
+                .rooms.map { it.segmentId },
+        )
+        assertEquals(
+            listOf(18, 19),
+            RoomMatcher.match("kitchen and bedroom", enRooms, language = "en")
+                .rooms.map { it.segmentId },
+        )
+    }
+
+    @Test
+    fun `english plural still matches`() {
+        assertEquals(
+            listOf(18),
+            RoomMatcher.match("clean the kitchens", enRooms, language = "en")
+                .rooms.map { it.segmentId },
+        )
+    }
+
 }

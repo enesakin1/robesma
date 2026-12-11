@@ -299,7 +299,7 @@ async def test_new_cleaning_is_rejected_with_actionable_message(settings: Settin
         await service._execute_locked(object(), status(5), "clean_rooms", [16])
 
     assert error.value.code == "DEVICE_BUSY"
-    assert "önce durdurun" in error.value.message
+    assert "Stop it first" in error.value.message
     service._send.assert_not_awaited()
 
 
@@ -327,7 +327,7 @@ async def test_remap_continues_when_map_deletion_is_unsupported(settings: Settin
     result = await service._execute_locked(device, status(3, map_flag=0), "remap", [])
 
     assert service._send.await_args_list[-1] == call(device, RoborockCommand.APP_START_BUILD_MAP)
-    assert "silinemedi" in result["message"]
+    assert "could not be deleted" in result["message"]
 
 
 @pytest.mark.asyncio
@@ -343,7 +343,7 @@ async def test_remap_reports_partial_failure_when_quick_mapping_fails_after_dele
         await service._execute_locked(device, status(3, map_flag=0), "remap", [])
 
     assert error.value.code == "REMAP_PARTIAL"
-    assert "harita silindi" in error.value.message.lower()
+    assert "was deleted" in error.value.message.lower()
     service._verify.assert_not_awaited()
 
 
@@ -381,18 +381,24 @@ async def test_verify_does_not_fake_success_when_state_never_changes(settings: S
     result = await service._verify(object(), "clean_rooms")
     assert result["accepted"] is True
     assert result["verified"] is False
-    assert result["message"] == "Temizlik komutu gönderildi."
-    assert "doğrulanmadı" not in result["message"]
+    assert result["message"] == "Cleaning command sent."
+    assert "not verified" not in result["message"].lower()
 
 
 def test_success_messages_are_user_friendly() -> None:
-    assert success_message("clean_all", True) == "Tüm ev temizleniyor."
-    assert success_message("dock", True) == "Robot istasyona dönüyor."
-    assert success_message("pause", True) == "Temizlik duraklatıldı."
-    assert success_message("remap", True) == "Yeniden haritalandırma başlatıldı."
-    assert success_message("clean_rooms", False) == "Temizlik komutu gönderildi."
-    assert "doğrulandı" not in success_message("clean_all", True)
-    assert "robota ulaştı" not in success_message("dock", True)
+    assert success_message("clean_all", True) == "Cleaning the whole house."
+    assert success_message("dock", True) == "Returning to the dock."
+    assert success_message("pause", True) == "Cleaning paused."
+    assert success_message("remap", True) == "Remapping started."
+    assert success_message("clean_rooms", False) == "Cleaning command sent."
+    assert "verified" not in success_message("clean_all", True).lower()
+    assert "reached the robot" not in success_message("dock", True).lower()
+    # Turkish variants stay available via the request language.
+    assert success_message("clean_all", True, language="tr") == "Tüm ev temizleniyor."
+    assert success_message("dock", True, language="tr") == "Robot istasyona dönüyor."
+    assert success_message("pause", True, language="tr") == "Temizlik duraklatıldı."
+    assert success_message("remap", True, language="tr") == "Yeniden haritalandırma başlatıldı."
+    assert success_message("clean_rooms", False, language="tr") == "Temizlik komutu gönderildi."
 
 
 def test_verification_state_families() -> None:
@@ -412,8 +418,10 @@ def test_verification_state_families() -> None:
 
 
 def test_turkish_state_labels() -> None:
-    assert state_text(18) == "Oda temizliği yapıyor"
-    assert state_text(100) == "Şarj tamamlandı"
+    assert state_text(18, language="tr") == "Oda temizliği yapıyor"
+    assert state_text(100, language="tr") == "Şarj tamamlandı"
+    assert state_text(18) == "Room cleaning"
+    assert state_text(100) == "Charge complete"
     assert state_name(101) == "device_offline"
 
 

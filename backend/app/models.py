@@ -6,19 +6,21 @@ import re
 
 from pydantic import BaseModel, Field, field_validator
 
+from .i18n import localized
+
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class PairRequest(BaseModel):
     pairing_code: str = Field(min_length=1, max_length=128)
-    device_name: str = Field(default="Telefon", min_length=1, max_length=64)
+    device_name: str = Field(default="Phone", min_length=1, max_length=64)
 
     @field_validator("device_name")
     @classmethod
     def clean_device_name(cls, value: str) -> str:
         value = " ".join(value.split())
         if not value:
-            raise ValueError("Cihaz adı boş olamaz.")
+            raise ValueError(localized(en="Device name cannot be empty.", tr="Cihaz adı boş olamaz."))
         return value
 
 
@@ -37,7 +39,7 @@ class RequestCodeRequest(BaseModel):
     def validate_email(cls, value: str) -> str:
         value = value.strip().lower()
         if not _EMAIL_RE.match(value):
-            raise ValueError("Geçerli bir e-posta adresi girin.")
+            raise ValueError(localized(en="Enter a valid email address.", tr="Geçerli bir e-posta adresi girin."))
         return value
 
 
@@ -50,7 +52,7 @@ class VerifyCodeRequest(BaseModel):
     def validate_email(cls, value: str) -> str:
         value = value.strip().lower()
         if not _EMAIL_RE.match(value):
-            raise ValueError("Geçerli bir e-posta adresi girin.")
+            raise ValueError(localized(en="Enter a valid email address.", tr="Geçerli bir e-posta adresi girin."))
         return value
 
     @field_validator("code")
@@ -58,7 +60,7 @@ class VerifyCodeRequest(BaseModel):
     def clean_code(cls, value: str) -> str:
         value = "".join(value.split())
         if not value.isalnum():
-            raise ValueError("Doğrulama kodu yalnızca harf ve rakam içermelidir.")
+            raise ValueError(localized(en="The verification code may only contain letters and digits.", tr="Doğrulama kodu yalnızca harf ve rakam içermelidir."))
         return value
 
 
@@ -70,9 +72,9 @@ class RenameRoomRequest(BaseModel):
     def clean_name(cls, value: str) -> str:
         value = " ".join(value.split())
         if not value:
-            raise ValueError("Oda adı boş olamaz.")
+            raise ValueError(localized(en="Room name cannot be empty.", tr="Oda adı boş olamaz."))
         if any(ord(char) < 32 for char in value):
-            raise ValueError("Oda adı geçersiz karakter içeriyor.")
+            raise ValueError(localized(en="Room name contains invalid characters.", tr="Oda adı geçersiz karakter içeriyor."))
         return value
 
 
@@ -83,7 +85,7 @@ class CleanRoomsRequest(BaseModel):
     @classmethod
     def validate_segments(cls, value: list[int]) -> list[int]:
         if any(segment_id <= 0 for segment_id in value):
-            raise ValueError("Oda kimlikleri pozitif olmalıdır.")
+            raise ValueError(localized(en="Room ids must be positive.", tr="Oda kimlikleri pozitif olmalıdır."))
         # Keep the order the user asked for, but never send the same room twice.
         return list(dict.fromkeys(value))
 

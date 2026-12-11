@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         store = SecureStore(this)
-        api = ApiClient(store)
+        api = ApiClient(store) { AppLanguage.current(this) }
 
         bindButtons()
         configureVoiceAnimation()
@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cleanAllExcept(command: VoiceCommand.CleanAllExcept) {
-        val excludedNames = RoomNameFormatter.join(command.excluded.map { it.name })
+        val excludedNames = RoomNameFormatter.join(command.excluded.map { it.name }, appLanguage())
             .ifBlank { getString(R.string.message_rooms_generic) }
         runCommand(
             getString(R.string.message_sending),
@@ -456,7 +456,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun roomCleaningText(selected: List<Room>, verified: Boolean): String {
-        val names = RoomNameFormatter.join(selected.map { it.name })
+        val names = RoomNameFormatter.join(selected.map { it.name }, appLanguage())
             .ifBlank { getString(R.string.message_rooms_generic) }
         return getString(
             if (verified) R.string.message_rooms_cleaning else R.string.message_rooms_clean_sent,
@@ -511,7 +511,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleConfirmationTranscript(transcript: String) {
         val pending = pendingConfirmation ?: return
-        when (VoiceConfirmation.parse(transcript)) {
+        when (VoiceConfirmation.parse(transcript, appLanguage())) {
             VoiceConfirmation.Answer.CONFIRM -> {
                 pendingConfirmation = null
                 pending.onConfirm()
@@ -736,7 +736,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildRecognizerIntent(): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, AppLanguage.speechTag(appLanguage()))
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -1118,7 +1118,7 @@ class MainActivity : AppCompatActivity() {
             handleConfirmationTranscript(transcript)
             return
         }
-        when (val command = VoiceCommandParser.parse(transcript, rooms)) {
+        when (val command = VoiceCommandParser.parse(transcript, rooms, appLanguage())) {
             VoiceCommand.CleanAll -> cleanWholeHome()
             VoiceCommand.Remap -> confirmRemap()
             VoiceCommand.Dock -> sendDock()
@@ -1195,10 +1195,16 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ feedback
 
+    /** Current UI language ("en" default, "tr" on Turkish phones). */
+    private fun appLanguage(): String = AppLanguage.current(this)
+
     private fun initTextToSpeech() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                val result = tts?.setLanguage(Locale.forLanguageTag("tr-TR"))
+                var result = tts?.setLanguage(Locale.forLanguageTag(AppLanguage.speechTag(appLanguage())))
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    result = tts?.setLanguage(Locale.getDefault())
+                }
                 ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
             }

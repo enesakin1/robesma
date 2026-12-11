@@ -43,4 +43,15 @@ class VoiceConfirmationTest {
         assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("kabul etmiyorum"))
         assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("başlatma"))
     }
+
+    @Test
+    fun `english yes and no answers`() {
+        assertEquals(VoiceConfirmation.Answer.CONFIRM, VoiceConfirmation.parse("Yes.", language = "en"))
+        assertEquals(VoiceConfirmation.Answer.CONFIRM, VoiceConfirmation.parse("go ahead", language = "en"))
+        assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("No.", language = "en"))
+        assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("never mind", language = "en"))
+        assertEquals(VoiceConfirmation.Answer.CANCEL, VoiceConfirmation.parse("yes, no", language = "en"))
+        assertNull(VoiceConfirmation.parse("clean the kitchen", language = "en"))
+    }
+
 }

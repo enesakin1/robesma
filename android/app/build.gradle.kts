@@ -11,9 +11,9 @@ android {
         applicationId = "com.robesma.app"
         minSdk = 23
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.1.3"
-        resourceConfigurations += listOf("tr")
+        versionCode = 6
+        versionName = "1.2.0"
+        resourceConfigurations += listOf("en", "tr")
     }
 
     buildTypes {
